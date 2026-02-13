@@ -1,9 +1,15 @@
 """Django admin configuration for Event and Place models."""
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.urls import path, reverse
+from django.utils.safestring import mark_safe
 
 from reveng_ai.models import Event, FeeConfig, Place, Session
+from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
 
 
 @admin.register(Place)
@@ -88,15 +94,16 @@ class EventForm(forms.ModelForm):
 
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
-    """Admin interface for Event entries."""
+    """Admin interface for Event entries with registration reports."""
 
     form = EventForm
     inlines = [SessionInline]
-    list_display = ("title", "type", "start_date", "end_date", "is_open", "location_display")
+    list_display = ("title", "type", "start_date", "end_date", "is_open", "registration_summary", "location_display")
     list_filter = ("type", "is_open")
     search_fields = ("title",)
-    readonly_fields = ("uuid", "created_at", "updated_at")
+    readonly_fields = ("uuid", "created_at", "updated_at", "registration_stats", "export_links")
     date_hierarchy = "start_date"
+    actions = ["export_registrations_action", "export_sessions_action", "export_full_action"]
     fieldsets = (
         (None, {"fields": ("type", "title", "summary", "description")}),
         ("Schedule", {"fields": ("start_date", "end_date")}),
@@ -111,5 +118,188 @@ class EventAdmin(admin.ModelAdmin):
                 )
             },
         ),
+        (
+            "Reports",
+            {
+                "fields": ("registration_stats", "export_links"),
+                "description": "Registration overview and downloadable reports.",
+            },
+        ),
         ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
     )
+
+    @admin.display(description="Registrations")
+    def registration_summary(self, obj: Event) -> str:
+        """Show confirmed/total registration count in the list view.
+
+        :param obj: The event instance.
+        :returns: HTML string with registration counts.
+        """
+        total = obj.registrations.count()
+        if total == 0:
+            return "—"
+        confirmed = obj.confirmed_count
+        label = f"{confirmed}/{total}"
+        if obj.has_participant_limit:
+            label += f" (max {obj.max_participants})"
+        return label
+
+    @admin.display(description="Registration overview")
+    def registration_stats(self, obj: Event) -> str:
+        """Show registration statistics on the change form.
+
+        :param obj: The event instance.
+        :returns: HTML summary of registration data.
+        """
+        if not obj.pk:
+            return "Save the event first to see registration data."
+
+        total = obj.registrations.count()
+        if total == 0:
+            return "No registrations yet."
+
+        confirmed = obj.registrations.filter(is_confirmed=True, has_spot=True).count()
+        pending = obj.registrations.filter(is_confirmed=False).count()
+        waitlisted = obj.registrations.filter(has_spot=False).count()
+
+        lines = [f"<strong>{total}</strong> total registrations"]
+        lines.append(f"<strong>{confirmed}</strong> confirmed")
+        if pending:
+            lines.append(f"<strong>{pending}</strong> pending confirmation")
+        if waitlisted:
+            lines.append(f"<strong>{waitlisted}</strong> on waiting list")
+        if obj.has_participant_limit:
+            spots = obj.available_spots
+            lines.append(f"<strong>{spots}</strong> spots remaining (max {obj.max_participants})")
+
+        return mark_safe("<br>".join(lines))
+
+    @admin.display(description="Download reports")
+    def export_links(self, obj: Event) -> str:
+        """Show download links for Excel reports.
+
+        :param obj: The event instance.
+        :returns: HTML with download links.
+        """
+        if not obj.pk:
+            return "Save the event first."
+
+        if obj.registrations.count() == 0:
+            return "No registrations to export."
+
+        base = reverse("admin:reveng_ai_event_changelist")
+        links = [
+            f'<a href="{base}{obj.pk}/export/registrations/">&#x1f4cb; Registrations</a>',
+            f'<a href="{base}{obj.pk}/export/sessions/">&#x1f4c5; Sessions</a>',
+            f'<a href="{base}{obj.pk}/export/full/">&#x1f4e6; Full report</a>',
+        ]
+        return mark_safe("&nbsp;&nbsp;|&nbsp;&nbsp;".join(links))
+
+    def _export_action(
+        self, request: HttpRequest, queryset: QuerySet[Event], report_class: type
+    ) -> HttpResponse | None:
+        """Shared logic for export admin actions.
+
+        Only works for a single selected event. Shows an error message
+        when multiple events are selected or when there are no registrations.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        :param report_class: The report class to instantiate.
+        :returns: Excel file response, or None on error.
+        """
+        if queryset.count() != 1:
+            self.message_user(request, "Please select exactly one event to export.", messages.WARNING)
+            return None
+
+        event = queryset.prefetch_related("sessions", "registrations").first()
+
+        if event.registrations.count() == 0:
+            self.message_user(request, f'No registrations to export for "{event.title}".', messages.WARNING)
+            return None
+
+        return report_class(event).to_response()
+
+    @admin.action(description="Export registrations (Excel)")
+    def export_registrations_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
+        """Admin action to download the registrations report.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, queryset, EventRegistrationsReport)
+
+    @admin.action(description="Export sessions (Excel)")
+    def export_sessions_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
+        """Admin action to download the per-session report.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, queryset, EventSessionsReport)
+
+    @admin.action(description="Export full report (Excel)")
+    def export_full_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
+        """Admin action to download the combined report.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, queryset, EventFullReport)
+
+    def get_urls(self) -> list:
+        """Add custom export URLs to the admin.
+
+        :returns: Extended URL patterns.
+        """
+        custom_urls = [
+            path(
+                "<int:event_id>/export/registrations/",
+                self.admin_site.admin_view(self.export_registrations_view),
+                name="event_export_registrations",
+            ),
+            path(
+                "<int:event_id>/export/sessions/",
+                self.admin_site.admin_view(self.export_sessions_view),
+                name="event_export_sessions",
+            ),
+            path(
+                "<int:event_id>/export/full/",
+                self.admin_site.admin_view(self.export_full_view),
+                name="event_export_full",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def export_registrations_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
+        """Download the registrations Excel report.
+
+        :param request: The HTTP request.
+        :param event_id: The event primary key.
+        :returns: Excel file response.
+        """
+        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=event_id)
+        return EventRegistrationsReport(event).to_response()
+
+    def export_sessions_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
+        """Download the per-session Excel report.
+
+        :param request: The HTTP request.
+        :param event_id: The event primary key.
+        :returns: Excel file response.
+        """
+        event = get_object_or_404(Event.objects.prefetch_related("sessions"), pk=event_id)
+        return EventSessionsReport(event).to_response()
+
+    def export_full_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
+        """Download the combined full Excel report.
+
+        :param request: The HTTP request.
+        :param event_id: The event primary key.
+        :returns: Excel file response.
+        """
+        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=event_id)
+        return EventFullReport(event).to_response()

@@ -15,6 +15,7 @@ dependencies = [
   "ical",
   "mistune",
   "mysqlclient",
+  "openpyxl",
   "pydantic",
   "redis[hiredis]",
   "sentry-sdk[django]",
