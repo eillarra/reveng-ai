@@ -58,11 +58,14 @@
   {% if form.private_sessions %}
   <fieldset>
     <legend>Invitation-only sessions</legend>
-    <p class="text-muted">Enter the invite code for each private session you wish to attend.</p>
+    <p class="text-muted">Enter the invite code for each private session you wish to attend. Clear the code to leave a session.</p>
     {% for session in form.private_sessions %}
     <div>
       <label for="id_invite_code_{{ session.pk }}">{{ session.title }} ({{ session.start_at|date:"H:i" }}–{{ session.end_at|date:"H:i" }})</label>
-      {{ form|get_invite_field:session.pk }}
+      <div class="input-clearable">
+        {{ form|get_invite_field:session.pk }}
+        <button type="button" class="input-clear-btn" aria-label="Clear">&times;</button>
+      </div>
     </div>
     {% endfor %}
   </fieldset>
@@ -86,4 +89,15 @@
     <button type="submit" class="btn btn-primary">Register</button>
   </div>
 </form>
+
+<script>
+  document.querySelectorAll(".input-clearable").forEach(function(wrapper) {
+    var input = wrapper.querySelector("input");
+    var btn = wrapper.querySelector(".input-clear-btn");
+    function toggle() { btn.style.display = input.value ? "block" : "none"; }
+    toggle();
+    input.addEventListener("input", toggle);
+    btn.addEventListener("click", function() { input.value = ""; input.focus(); toggle(); });
+  });
+</script>
 {% endblock %}

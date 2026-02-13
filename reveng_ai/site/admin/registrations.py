@@ -10,8 +10,13 @@ from reveng_ai.models.registrations import DietaryRequirements
 class RegistrationForm(forms.ModelForm):
     """Admin form that exposes DietaryRequirements fields as native form fields."""
 
-    dietary_vegetarian = forms.BooleanField(required=False, label="Vegetarian")
-    dietary_vegan = forms.BooleanField(required=False, label="Vegan")
+    DIET_CHOICES = [
+        ("normal", "Normal"),
+        ("vegetarian", "Vegetarian"),
+        ("vegan", "Vegan"),
+    ]
+
+    dietary_diet = forms.ChoiceField(choices=DIET_CHOICES, required=False, label="Diet")
     dietary_other = forms.CharField(
         required=False, label="Other dietary needs", widget=forms.TextInput(attrs={"size": 60})
     )
@@ -24,16 +29,14 @@ class RegistrationForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             reqs = self.instance.dietary_requirements
-            self.fields["dietary_vegetarian"].initial = reqs.vegetarian
-            self.fields["dietary_vegan"].initial = reqs.vegan
+            self.fields["dietary_diet"].initial = reqs.diet
             self.fields["dietary_other"].initial = reqs.other
 
     def save(self, commit: bool = True) -> Registration:
         """Pack the dietary fields back into JSON before saving."""
         instance = super().save(commit=False)
         instance.dietary = DietaryRequirements(
-            vegetarian=self.cleaned_data["dietary_vegetarian"],
-            vegan=self.cleaned_data["dietary_vegan"],
+            diet=self.cleaned_data["dietary_diet"] or "normal",
             other=self.cleaned_data["dietary_other"],
         ).model_dump()
         if commit:
@@ -57,8 +60,7 @@ class RegistrationAdmin(admin.ModelAdmin):
             "Dietary requirements",
             {
                 "fields": (
-                    "dietary_vegetarian",
-                    "dietary_vegan",
+                    "dietary_diet",
                     "dietary_other",
                 )
             },

@@ -1,10 +1,15 @@
 """Registration model for event sign-ups."""
 
+from typing import Literal
+
 from django.db import models
 from django.urls import reverse
 from pydantic import BaseModel as PydanticModel
 
 from .base import BaseModel
+
+
+Diet = Literal["normal", "vegetarian", "vegan"]
 
 
 class DietaryRequirements(PydanticModel):
@@ -14,8 +19,7 @@ class DietaryRequirements(PydanticModel):
     without migrations.
     """
 
-    vegetarian: bool = False
-    vegan: bool = False
+    diet: Diet = "normal"
     other: str = ""
 
 

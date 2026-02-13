@@ -154,12 +154,11 @@ class TestDietaryRequirementsForm:
 
         registration = Registration.objects.first()
         dietary = registration.dietary_requirements
-        assert dietary.vegetarian is True
-        assert dietary.vegan is False
+        assert dietary.diet == "vegetarian"
         assert dietary.other == "gluten-free, nut allergy"
 
     def test_dietary_updated_on_manage(self):
-        registration = RegistrationFactory.create(dietary={"vegetarian": True, "vegan": False, "other": ""})
+        registration = RegistrationFactory.create(dietary={"diet": "vegetarian", "other": ""})
         client = Client()
         client.post(
             reverse("registration_manage", kwargs={"uuid": registration.uuid}),
@@ -173,8 +172,7 @@ class TestDietaryRequirementsForm:
 
         registration.refresh_from_db()
         dietary = registration.dietary_requirements
-        assert dietary.vegetarian is False
-        assert dietary.vegan is True
+        assert dietary.diet == "vegan"
 
 
 @pytest.mark.django_db

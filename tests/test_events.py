@@ -332,16 +332,15 @@ class TestRegistrationWithEvent:
     def test_registration_dietary_defaults(self):
         registration = RegistrationFactory.create()
         dietary = registration.dietary_requirements
-        assert dietary.vegetarian is False
-        assert dietary.vegan is False
+        assert dietary.diet == "normal"
         assert dietary.other == ""
 
     def test_registration_dietary_full(self):
         registration = RegistrationFactory.create(
-            dietary={"vegetarian": True, "other": "nut allergy"},
+            dietary={"diet": "vegetarian", "other": "nut allergy"},
         )
         dietary = registration.dietary_requirements
-        assert dietary.vegetarian is True
+        assert dietary.diet == "vegetarian"
         assert dietary.other == "nut allergy"
 
 
@@ -378,13 +377,12 @@ class TestDietaryRequirementsPydantic:
 
     def test_defaults(self):
         dietary = DietaryRequirements()
-        assert dietary.vegetarian is False
-        assert dietary.vegan is False
+        assert dietary.diet == "normal"
         assert dietary.other == ""
 
     def test_custom_values(self):
-        dietary = DietaryRequirements(vegan=True, other="nut allergy")
-        assert dietary.vegan is True
+        dietary = DietaryRequirements(diet="vegan", other="nut allergy")
+        assert dietary.diet == "vegan"
         assert dietary.other == "nut allergy"
 
 

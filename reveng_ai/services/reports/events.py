@@ -15,10 +15,8 @@ def _dietary_summary(registration: Registration) -> str:
     dietary = registration.dietary_requirements
     parts: list[str] = []
 
-    if dietary.vegan:
-        parts.append("Vegan")
-    elif dietary.vegetarian:
-        parts.append("Vegetarian")
+    if dietary.diet != "normal":
+        parts.append(dietary.diet.capitalize())
     if dietary.other:
         parts.append(dietary.other)
 

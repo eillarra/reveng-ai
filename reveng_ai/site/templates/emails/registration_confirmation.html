@@ -14,6 +14,9 @@
   <p>Dear {{ registration.name }},</p>
   <p>Thank you for registering for <strong>{{ registration.event.title }}</strong>.</p>
 
+  <p>Please confirm your registration by clicking the button below:</p>
+  <a href="{{ manage_url }}" class="btn">Confirm registration</a>
+
   <div class="details">
     <dl>
       <dt>Event</dt><dd>{{ registration.event.title }} — {{ registration.event.start_date|date:"N j, Y" }}</dd>
@@ -23,8 +26,7 @@
     </dl>
   </div>
 
-  <p>You can update or cancel your registration at any time:</p>
-  <a href="{{ manage_url }}" class="btn">Manage registration</a>
+  <p>You can also use the same link to update your details or cancel your registration at any time.</p>
 
   <p style="margin-top: 2rem; font-size: 0.9rem; color: #666;">
     Or copy this link: {{ manage_url }}

@@ -102,6 +102,35 @@ form input[type="email"] {
   box-sizing: border-box;
 }
 
+.input-clearable {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.input-clearable input {
+  padding-right: 2.5rem;
+}
+
+.input-clear-btn {
+  position: absolute;
+  right: 0.5rem;
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+  padding: 0.25rem;
+  display: none;
+}
+
+.input-clear-btn:hover {
+  background: none;
+  color: var(--links);
+}
+
 .form-actions {
   margin-top: 1.5rem;
 }

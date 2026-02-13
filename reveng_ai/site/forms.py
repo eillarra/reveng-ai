@@ -20,7 +20,7 @@ class RegistrationForm(forms.ModelForm):
     """
 
     DIET_CHOICES = [
-        ("", "No preference"),
+        ("normal", "No preference"),
         ("vegetarian", "Vegetarian"),
         ("vegan", "Vegan"),
     ]
@@ -83,11 +83,20 @@ class RegistrationForm(forms.ModelForm):
         instance = kwargs.get("instance")
         if instance and instance.pk:
             dietary = instance.dietary_requirements
-            if dietary.vegan:
-                self.fields["diet"].initial = "vegan"
-            elif dietary.vegetarian:
-                self.fields["diet"].initial = "vegetarian"
+            self.fields["diet"].initial = dietary.diet
             self.fields["dietary_other"].initial = dietary.other
+
+            if "sessions" in self.fields:
+                self.fields["sessions"].initial = list(
+                    instance.sessions.filter(visibility=Session.Visibility.OPTIONAL).values_list("pk", flat=True)
+                )
+
+            registered_private_pks = set(
+                instance.sessions.filter(visibility=Session.Visibility.PRIVATE).values_list("pk", flat=True)
+            )
+            for session in self.private_sessions:
+                if session.pk in registered_private_pks:
+                    self.fields[f"invite_code_{session.pk}"].initial = session.invite_code
 
     @staticmethod
     def _session_label(session: Session) -> str:
@@ -119,8 +128,8 @@ class RegistrationForm(forms.ModelForm):
         """Save the registration with event, sessions, and dietary data.
 
         Required sessions are always assigned.  Optional sessions come
-        from checkbox selection.  Private sessions are added when the
-        submitted invite code matches.
+        from checkbox selection.  Private sessions are preserved from the
+        existing registration and augmented with any newly unlocked ones.
 
         :param commit: Whether to save to the database.
         :returns: The Registration instance.
@@ -130,18 +139,16 @@ class RegistrationForm(forms.ModelForm):
         if self.event:
             registration.event = self.event
 
-        diet_choice = self.cleaned_data["diet"]
         registration.dietary = DietaryRequirements(
-            vegetarian=diet_choice == "vegetarian",
-            vegan=diet_choice == "vegan",
+            diet=self.cleaned_data["diet"] or "normal",
             other=self.cleaned_data["dietary_other"],
         ).model_dump()
 
         if commit:
             registration.save()
             selected = list(self.cleaned_data.get("sessions", []))
-            private = self._resolve_private_sessions()
-            all_sessions = self.required_sessions + selected + private
+            unlocked = self._resolve_private_sessions()
+            all_sessions = self.required_sessions + selected + unlocked
             registration.sessions.set(all_sessions)
 
         return registration

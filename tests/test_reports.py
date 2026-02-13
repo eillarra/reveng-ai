@@ -120,7 +120,7 @@ class TestEventRegistrationsReport:
 
     def test_report_dietary_summary(self):
         event = EventFactory.create()
-        RegistrationFactory.create(event=event, dietary={"vegetarian": True, "vegan": False, "other": "nut allergy"})
+        RegistrationFactory.create(event=event, dietary={"diet": "vegetarian", "other": "nut allergy"})
 
         sheets = EventRegistrationsReport(event).get_sheets()
         assert sheets[0].rows[0][4] == "Vegetarian, nut allergy"
@@ -240,7 +240,7 @@ class TestManageFormSessionPersistence:
 
         assert private.invite_code in content
 
-    def test_private_sessions_preserved_on_update(self):
+    def test_private_session_removed_when_code_cleared(self):
         event = EventFactory.create(is_open=True)
         required = SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED)
         private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE)
@@ -255,6 +255,29 @@ class TestManageFormSessionPersistence:
                 "email": reg.email,
                 "affiliation": reg.affiliation,
                 f"invite_code_{private.pk}": "",
+            },
+        )
+
+        reg.refresh_from_db()
+        assert reg.name == "Updated Name"
+        assert private not in reg.sessions.all()
+        assert required in reg.sessions.all()
+
+    def test_private_session_preserved_when_code_kept(self):
+        event = EventFactory.create(is_open=True)
+        required = SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED)
+        private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE)
+        reg = RegistrationFactory.create(event=event, is_confirmed=True)
+        reg.sessions.add(required, private)
+
+        client = Client()
+        client.post(
+            reverse("registration_manage", kwargs={"uuid": reg.uuid}),
+            {
+                "name": "Updated Name",
+                "email": reg.email,
+                "affiliation": reg.affiliation,
+                f"invite_code_{private.pk}": private.invite_code,
             },
         )
 
