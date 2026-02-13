@@ -54,7 +54,7 @@ class RegistrationCreateView(WebView):
             return self.render(request, {"form": form, "event": event})
 
         registration = form.save()
-        send_registration_confirmation(registration)
+        send_registration_confirmation(registration, request)
         return redirect("registration_success", uuid=registration.uuid)
 
 

@@ -1,26 +1,30 @@
 """Email service for RevEng AI."""
 
-from django.conf import settings
 from django.core.mail import send_mail
+from django.http import HttpRequest
 from django.template.loader import render_to_string
 
 from reveng_ai.models.registrations import Registration
 
 
-def send_registration_confirmation(registration: Registration) -> None:
+SITE_NAME = "RevEng AI"
+
+
+def send_registration_confirmation(registration: Registration, request: HttpRequest) -> None:
     """Send a confirmation email with a unique management link.
 
     :param registration: The Registration instance to send confirmation for.
+    :param request: The current HTTP request, used to build absolute URLs.
     """
-    manage_url = f"{settings.REVENG_AI_SITE_URL}{registration.get_manage_url()}"
+    manage_url = request.build_absolute_uri(registration.get_manage_url())
 
     context = {
         "registration": registration,
         "manage_url": manage_url,
-        "site_name": settings.REVENG_AI_SITE_NAME,
+        "site_name": SITE_NAME,
     }
 
-    subject = f"Registration confirmation — {settings.REVENG_AI_SITE_NAME}"
+    subject = f"Registration confirmation — {SITE_NAME}"
     text_body = render_to_string("emails/registration_confirmation.txt", context)
     html_body = render_to_string("emails/registration_confirmation.html", context)
 

@@ -145,7 +145,3 @@ STATICFILES_FINDERS = (
 FILE_UPLOAD_PERMISSIONS = 0o644
 MEDIA_URL = "/media/"
 MEDIA_ROOT = SITE_ROOT / "www" / "media"
-
-# Project-specific
-REVENG_AI_SITE_NAME = "RevEng AI"
-REVENG_AI_SITE_URL = os.environ.get("REVENG_AI_SITE_URL", "http://localhost:5000")
