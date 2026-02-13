@@ -1,0 +1,102 @@
+"""Production settings for RevEng AI."""
+
+import logging
+import os
+import re
+
+import sentry_sdk
+from django.core.exceptions import DisallowedHost
+from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.redis import RedisIntegration
+
+from .base import *  # noqa: F401, F403
+
+
+DEBUG = False
+ALLOWED_HOSTS = (os.environ.get("DJANGO_ALLOWED_HOST", "reveng-ai.ugent.be"),)
+MEDIA_ROOT = "/storage/media/"
+
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_HSTS_SECONDS = 31536000
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+CSRF_USE_SESSIONS = True
+
+# S3 storage
+AWS_S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
+AWS_ACCESS_KEY_ID = os.environ.get("S3_ACCESS_KEY")
+AWS_SECRET_ACCESS_KEY = os.environ.get("S3_SECRET_KEY")
+AWS_STORAGE_BUCKET_NAME = os.environ.get("S3_BUCKET_NAME")
+AWS_S3_REGION_NAME = os.environ.get("S3_REGION_NAME", "eu-west-1")
+AWS_QUERYSTRING_AUTH = False
+AWS_IS_GZIPPED = True
+
+STORAGES = {
+    "default": {"BACKEND": "reveng_ai.services.s3.S3Storage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+
+def before_send(event, hint):
+    """Filter out noisy exceptions from Sentry."""
+    if "exc_info" in hint:
+        errors_to_ignore = (DisallowedHost,)
+        exc_type, exc_value, tb = hint["exc_info"]
+        if isinstance(exc_value, errors_to_ignore):
+            return None
+    return event
+
+
+sentry_sdk.init(
+    dsn=os.environ.get("SENTRY_DJANGO_DSN", None),
+    release=os.environ.get("GIT_REV", None),
+    environment=os.environ.get("DJANGO_ENV", "production"),
+    enable_logs=True,
+    integrations=[
+        DjangoIntegration(cache_spans=True, middleware_spans=True, signals_spans=True),
+        RedisIntegration(),
+        LoggingIntegration(sentry_logs_level=logging.WARNING),
+    ],
+    before_send=before_send,
+    traces_sample_rate=0.1,
+    send_default_pii=True,
+)
+
+# Redis cache
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": os.environ.get("REDIS_URL"),
+    },
+    "staticfiles": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "django-staticfiles",
+    },
+}
+CACHE_MIDDLEWARE_SECONDS = 30
+USE_ETAGS = True
+
+# Email via UGent SMTP relay
+DEFAULT_FROM_EMAIL = "RevEng AI <no-reply@ugent.be>"
+SERVER_EMAIL = "no-reply@ugent.be"
+EMAIL_SUBJECT_PREFIX = "[RevEng AI] "
+EMAIL_HOST = "smtprelay.ugent.be"
+EMAIL_PORT = 25
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": True,
+    "handlers": {"null": {"class": "logging.NullHandler"}},
+    "loggers": {
+        "django.security.DisallowedHost": {"handlers": ["null"], "propagate": False},
+    },
+}
+
+
+def immutable_file_test(path, url):
+    """Test if a file is immutable based on hash in filename."""
+    return re.match(r"^.+\.[0-9a-f]{8,12}\..+$", url)
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = immutable_file_test

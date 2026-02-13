@@ -1,0 +1,67 @@
+[project]
+name = "reveng-ai"
+version = "0.1.0"
+description = "RevEng AI"
+authors = [
+  {name = "Eneko Illarramendi", email = "eneko@illarra.com"}
+]
+license = {text = "MIT"}
+requires-python = "~=3.14.0"
+dependencies = [
+  "django[bcrypt]",
+  "django-allauth[socialaccount]",
+  "django-storages[s3]",
+  "gunicorn",
+  "mistune",
+  "mysqlclient",
+  "pydantic",
+  "redis[hiredis]",
+  "sentry-sdk[django]",
+  "whitenoise",
+  # this seems to be the latest valid version for UGent S3
+  "boto3~=1.35.0",
+  "botocore~=1.35.0",
+]
+
+[dependency-groups]
+dev = [
+  "django-debug-toolbar",
+  "factory-boy",
+  "pytest",
+  "pytest-cov",
+  "pytest-django",
+  "ruff",
+]
+
+[tool.coverage.run]
+omit = [
+  "*/commands/**",
+  "*/migrations/**",
+  "*/settings/**",
+  "*/tests/**",
+  "*apps.py",
+  "*urls.py",
+  "*wsgi.py",
+  "manage.py",
+]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "raise NotImplementedError", "def __repr__", "if TYPE_CHECKING:"]
+show_missing = true
+
+[tool.pytest.ini_options]
+addopts = "--cov=reveng_ai"
+DJANGO_SETTINGS_MODULE = "reveng_ai.settings.test"
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+exclude = [".venv", "reveng_ai/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "UP", "B", "SIM", "I", "DJ"]
+ignore = ["SIM105"]
+
+[tool.ruff.lint.isort]
+lines-after-imports = 2

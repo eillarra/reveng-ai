@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load markdown_tags %}
+
+{% block content %}
+<h2>{{ contents.homepage.title|default:"Welcome to RevEng AI" }}</h2>
+
+{% if contents.homepage.description %}
+<p>{{ contents.homepage.description }}</p>
+{% endif %}
+
+{% if contents.homepage.content %}
+{{ contents.homepage.content|markdown }}
+{% endif %}
+{% endblock %}

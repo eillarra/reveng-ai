@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>{{ contents.registration.manage_title|default:"Manage your registration" }}</h2>
+
+{% if updated %}
+<div class="alert alert-success">
+  <p>Your registration has been updated.</p>
+</div>
+{% endif %}
+
+<form method="post" action="{% url 'registration_manage' uuid=registration.uuid %}">
+  {% csrf_token %}
+  {% for field in form %}
+  <div>
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}
+    <ul class="errorlist">
+      {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <div style="margin-top: 1.5rem;">
+    <button type="submit" class="btn btn-primary">Update</button>
+  </div>
+</form>
+
+<hr>
+<h3>Cancel registration</h3>
+<p>If you wish to cancel, your registration will be permanently deleted.</p>
+<form method="post" action="{% url 'registration_delete' uuid=registration.uuid %}" onsubmit="return confirm('Are you sure you want to cancel your registration?');">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-danger">Cancel registration</button>
+</form>
+{% endblock %}

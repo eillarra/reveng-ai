@@ -1,0 +1,14 @@
+Dear {{ registration.name }},
+
+Thank you for registering for {{ site_name }}.
+
+Your registration details:
+- Name: {{ registration.name }}
+- Email: {{ registration.email }}
+- Affiliation: {{ registration.affiliation }}
+
+You can update or cancel your registration at any time using this link:
+{{ manage_url }}
+
+Best regards,
+The {{ site_name }} team

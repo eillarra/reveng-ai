@@ -1,0 +1,72 @@
+"""Base view class with JSON-LD schema and content management."""
+
+import json
+from typing import Any
+
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import render
+from django.views import View
+
+from reveng_ai.models.contents import get_contents
+from reveng_ai.site.schemas.base import BaseSchemaSerializer
+
+
+class WebView(View):
+    """Base view that automatically manages JSON-LD schemas and page contents.
+
+    Subclasses can declare:
+        template_name: str — the template to render.
+        page_title: str — used for <title> and schema metadata.
+        contents_startswith: str — prefix for loading Content objects (e.g. "homepage.").
+        schema_class: type[BaseSchemaSerializer] | None — schema class with a `to_graph()` method.
+    """
+
+    template_name: str = ""
+    page_title: str = "RevEng AI"
+    contents_startswith: str = ""
+    schema_class: type[BaseSchemaSerializer] | None = None
+
+    def get_page_title(self) -> str:
+        return self.page_title
+
+    def get_contents(self) -> dict[str, str]:
+        if not self.contents_startswith:
+            return {}
+        return get_contents(self.contents_startswith)
+
+    def get_schema(self, request: HttpRequest, **kwargs: Any) -> dict[str, Any] | None:
+        """Return the JSON-LD schema dict for this page, or None.
+
+        Override in subclasses for custom schema logic. The default implementation
+        instantiates `schema_class` and calls `to_graph(contents)` if a class is set.
+        """
+        if self.schema_class is None:
+            return None
+        return self.schema_class(request).to_graph(kwargs.get("contents", {}))
+
+    def get_context_data(self, request: HttpRequest, **kwargs: Any) -> dict[str, Any]:
+        """Build the template context with contents, schema, and page title.
+
+        Subclasses should call `super().get_context_data(request, **kwargs)` and
+        extend the returned dict rather than building context from scratch.
+        """
+        contents = self.get_contents()
+        schema = self.get_schema(request, contents=contents, **kwargs)
+
+        return {
+            "page_title": self.get_page_title(),
+            "contents": contents,
+            "schema_json": json.dumps(schema) if schema else None,
+        }
+
+    def render(self, request: HttpRequest, extra_context: dict[str, Any] | None = None, **kwargs: Any) -> HttpResponse:
+        """Render the template with the full context.
+
+        :param request: The incoming HTTP request.
+        :param extra_context: Additional context to merge (overrides base context).
+        :returns: Rendered HTTP response.
+        """
+        context = self.get_context_data(request, **kwargs)
+        if extra_context:
+            context.update(extra_context)
+        return render(request, self.template_name, context)

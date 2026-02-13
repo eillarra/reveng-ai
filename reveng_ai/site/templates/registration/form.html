@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Register</h2>
+<p>{{ contents.registration.intro|default:"Fill in the form below to register. You will receive a confirmation email with a link to manage your registration." }}</p>
+
+<form method="post" action="{% url 'registration_create' %}?code={{ request.GET.code }}">
+  {% csrf_token %}
+  {% for field in form %}
+  <div>
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}
+    <ul class="errorlist">
+      {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <div style="margin-top: 1.5rem;">
+    <button type="submit" class="btn btn-primary">Register</button>
+  </div>
+</form>
+{% endblock %}

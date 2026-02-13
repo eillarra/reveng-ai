@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>{{ contents.registration.deleted_title|default:"Registration cancelled" }}</h2>
+
+<p>{{ contents.registration.deleted_message|default:"Your registration has been successfully deleted." }}</p>
+<p><a href="{% url 'homepage' %}">Return to homepage</a></p>
+{% endblock %}
