@@ -75,7 +75,6 @@ CACHES = {
     },
 }
 CACHE_MIDDLEWARE_SECONDS = 30
-USE_ETAGS = True
 
 # Email via UGent SMTP relay
 DEFAULT_FROM_EMAIL = "RevEng AI <no-reply@ugent.be>"

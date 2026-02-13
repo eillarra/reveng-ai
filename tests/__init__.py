@@ -1,10 +1,13 @@
 """Test configuration and shared fixtures for RevEng AI."""
 
+from datetime import timedelta
+
 import pytest
-from factory import Sequence
+from django.utils import timezone
+from factory import LazyFunction, Sequence, SubFactory
 from factory.django import DjangoModelFactory
 
-from reveng_ai.models import Content, Registration
+from reveng_ai.models import Content, Event, Place, Registration, Session
 
 
 class ContentFactory(DjangoModelFactory):
@@ -15,6 +18,40 @@ class ContentFactory(DjangoModelFactory):
 
     key = Sequence(lambda n: f"test.key{n}")
     value = Sequence(lambda n: f"Test value {n}")
+
+
+class PlaceFactory(DjangoModelFactory):
+    """Factory for Place model."""
+
+    class Meta:
+        model = Place
+
+    name = Sequence(lambda n: f"Venue {n}")
+    city = "Ghent"
+    country = "BE"
+
+
+class EventFactory(DjangoModelFactory):
+    """Factory for Event model."""
+
+    class Meta:
+        model = Event
+
+    title = Sequence(lambda n: f"Event {n}")
+    start_date = LazyFunction(lambda: (timezone.now() + timedelta(days=30)).date())
+    end_date = LazyFunction(lambda: (timezone.now() + timedelta(days=31)).date())
+
+
+class SessionFactory(DjangoModelFactory):
+    """Factory for Session model."""
+
+    class Meta:
+        model = Session
+
+    event = SubFactory(EventFactory)
+    title = Sequence(lambda n: f"Session {n}")
+    start_at = LazyFunction(lambda: timezone.now() + timedelta(days=30))
+    end_at = LazyFunction(lambda: timezone.now() + timedelta(days=30, hours=2))
 
 
 class RegistrationFactory(DjangoModelFactory):
@@ -32,6 +69,18 @@ class RegistrationFactory(DjangoModelFactory):
 def content():
     """Create a content entry."""
     return ContentFactory.create(key="homepage.title", value="Welcome")
+
+
+@pytest.fixture
+def place():
+    """Create a place entry."""
+    return PlaceFactory.create()
+
+
+@pytest.fixture
+def event():
+    """Create an event entry."""
+    return EventFactory.create()
 
 
 @pytest.fixture

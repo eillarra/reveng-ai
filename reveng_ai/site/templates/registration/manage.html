@@ -1,7 +1,22 @@
 {% extends "base.html" %}
+{% load form_tags %}
 
 {% block content %}
 <h2>{{ contents.registration.manage_title|default:"Manage your registration" }}</h2>
+
+{% if registration.event %}
+<p>
+  <strong>{{ registration.event.title }}</strong> ·
+  {{ registration.event.start_date|date:"N j, Y" }} ·
+  <a href="{% url 'registration_calendar' uuid=registration.uuid %}">Add to calendar</a>
+</p>
+{% endif %}
+
+{% if registration.is_waitlisted %}
+<div class="alert alert-error">
+  <p>You are currently on the waiting list. We will notify you if a spot becomes available.</p>
+</div>
+{% endif %}
 
 {% if updated %}
 <div class="alert alert-success">
@@ -11,18 +26,70 @@
 
 <form method="post" action="{% url 'registration_manage' uuid=registration.uuid %}">
   {% csrf_token %}
-  {% for field in form %}
-  <div>
-    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-    {{ field }}
-    {% if field.errors %}
-    <ul class="errorlist">
-      {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
-    </ul>
+
+  <fieldset>
+    <legend>Your details</legend>
+    {% for field in form %}
+      {% if field.name == "name" or field.name == "email" or field.name == "affiliation" %}
+      <div>
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}
+        <ul class="errorlist">
+          {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% endfor %}
+  </fieldset>
+
+  {% if form.required_sessions or form.selectable_sessions %}
+  <fieldset>
+    <legend>Sessions</legend>
+    {% if form.required_sessions %}
+    <p class="text-muted">You are automatically registered for the following sessions:</p>
+    {% for session in form.required_sessions %}
+    <div class="checkbox-group">
+      <label><input type="checkbox" checked disabled> {{ session.title }} ({{ session.start_at|date:"H:i" }}–{{ session.end_at|date:"H:i" }})</label>
+    </div>
+    {% endfor %}
     {% endif %}
-  </div>
-  {% endfor %}
-  <div style="margin-top: 1.5rem;">
+    {% if form.selectable_sessions %}
+    <p class="text-muted">Select any additional sessions you would like to attend.</p>
+    {{ form.sessions }}
+    {% endif %}
+  </fieldset>
+  {% endif %}
+
+  {% if form.private_sessions %}
+  <fieldset>
+    <legend>Invitation-only sessions</legend>
+    <p class="text-muted">Enter the invite code for each private session you wish to attend.</p>
+    {% for session in form.private_sessions %}
+    <div>
+      <label for="id_invite_code_{{ session.pk }}">{{ session.title }} ({{ session.start_at|date:"H:i" }}–{{ session.end_at|date:"H:i" }})</label>
+      {{ form|get_invite_field:session.pk }}
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endif %}
+
+  <fieldset>
+    <legend>Dietary requirements</legend>
+    <p class="text-muted">Let us know if you have any dietary needs for the catering.</p>
+
+    <div>
+      {{ form.diet }}
+    </div>
+
+    <div>
+      <label for="{{ form.dietary_other.id_for_label }}">{{ form.dietary_other.label }}</label>
+      {{ form.dietary_other }}
+    </div>
+  </fieldset>
+
+  <div class="form-actions">
     <button type="submit" class="btn btn-primary">Update</button>
   </div>
 </form>

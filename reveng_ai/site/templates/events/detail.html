@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load markdown_tags %}
+
+{% block content %}
+<h2>{{ event.title }}</h2>
+
+<p>
+  <strong>{{ event.start_date|date:"N j, Y" }}{% if event.is_multiday %} – {{ event.end_date|date:"N j, Y" }}{% endif %}</strong>
+  {% if event.location_display != "Online" %}· {{ event.location_display }}{% endif %}
+</p>
+
+{% if event.summary %}
+<p>{{ event.summary }}</p>
+{% endif %}
+
+{% if event.description %}
+{{ event.description|markdown }}
+{% endif %}
+
+{% if sessions %}
+<h3>Programme</h3>
+{% for session in sessions %}
+<div class="card">
+  <h4>
+    {{ session.title }}
+    {% if session.is_optional %}<span class="badge-muted">(optional)</span>{% endif %}
+    {% if session.is_private %}<span class="badge-warning">(invitation only)</span>{% endif %}
+  </h4>
+  <p class="text-muted">
+    {{ session.start_at|date:"H:i" }} – {{ session.end_at|date:"H:i" }}
+  </p>
+  {% if session.program %}
+  {{ session.program|markdown }}
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if event.is_open and not event.is_external %}
+<div class="card-highlight">
+  <h3>Registration</h3>
+  {% if event.is_full %}
+  <p>This event is currently full. You can still register to be placed on the waiting list.</p>
+  {% elif event.available_spots != None %}
+  <p>{{ event.available_spots }} spot{{ event.available_spots|pluralize }} remaining.</p>
+  {% endif %}
+  {% if not event.is_free %}
+  <p>Registration fee: {{ event.fees.regular }} {{ event.fees.currency }}
+    {% if event.fees.student > 0 %}({{ event.fees.student }} {{ event.fees.currency }} for students){% endif %}
+  </p>
+  {% endif %}
+  <a href="{% url 'registration_create' uuid=event.uuid %}" class="btn btn-primary">Register</a>
+</div>
+{% endif %}
+
+{% if event.is_external %}
+<div class="mt-2">
+  <a href="{{ event.external_url }}" class="btn btn-primary" target="_blank" rel="noopener">Visit event page ↗</a>
+</div>
+{% endif %}
+
+{% if event.place %}
+<h3>Venue</h3>
+<p>
+  <strong>{{ event.place.name }}</strong><br>
+  {% if event.place.address %}{{ event.place.address }}<br>{% endif %}
+  {% if event.place.postal_code or event.place.city %}{{ event.place.postal_code }} {{ event.place.city }}<br>{% endif %}
+  {% if event.place.country %}{{ event.place.country }}{% endif %}
+</p>
+{% if event.place.description %}
+{{ event.place.description|markdown }}
+{% endif %}
+{% endif %}
+{% endblock %}

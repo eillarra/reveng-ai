@@ -12,10 +12,11 @@
 </head>
 <body>
   <p>Dear {{ registration.name }},</p>
-  <p>Thank you for registering for <strong>{{ site_name }}</strong>.</p>
+  <p>Thank you for registering for <strong>{{ registration.event.title }}</strong>.</p>
 
   <div class="details">
     <dl>
+      <dt>Event</dt><dd>{{ registration.event.title }} — {{ registration.event.start_date|date:"N j, Y" }}</dd>
       <dt>Name</dt><dd>{{ registration.name }}</dd>
       <dt>Email</dt><dd>{{ registration.email }}</dd>
       <dt>Affiliation</dt><dd>{{ registration.affiliation }}</dd>

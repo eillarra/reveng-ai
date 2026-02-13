@@ -1,8 +1,9 @@
 Dear {{ registration.name }},
 
-Thank you for registering for {{ site_name }}.
+Thank you for registering for {{ registration.event.title }}.
 
 Your registration details:
+- Event: {{ registration.event.title }} — {{ registration.event.start_date|date:"N j, Y" }}
 - Name: {{ registration.name }}
 - Email: {{ registration.email }}
 - Affiliation: {{ registration.affiliation }}

@@ -23,7 +23,10 @@ class DisableMigrations(dict):
 
 MIGRATION_MODULES = DisableMigrations()
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-REGISTRATION_CODE = "testcode"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"},
 }

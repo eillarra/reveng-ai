@@ -23,14 +23,19 @@ class TestContentModel:
         assert str(content) == "homepage.title"
 
     def test_get_contents_by_prefix(self):
-        ContentFactory.create(key="homepage.title", value="Title")
-        ContentFactory.create(key="homepage.description", value="Description")
+        ContentFactory.create(key="reveng_ai.name", value="Reverse Engineering AI")
+        ContentFactory.create(key="reveng_ai.alternateName", value="RevEng AI")
+        ContentFactory.create(key="homepage.intro", value="Welcome!")
         ContentFactory.create(key="other.key", value="Other")
 
+        result = get_contents("reveng_ai.")
+        assert len(result["reveng_ai"]) == 2
+        assert result["reveng_ai"]["alternateName"] == "RevEng AI"
+        assert result["reveng_ai"]["name"] == "Reverse Engineering AI"
+
         result = get_contents("homepage.")
-        assert len(result["homepage"]) == 2
-        assert result["homepage"]["title"] == "Title"
-        assert result["homepage"]["description"] == "Description"
+        assert result["homepage"]["intro"] == "Welcome!"
+        assert "other" not in result
 
     def test_content_key_uniqueness(self):
         ContentFactory.create(key="unique.key")

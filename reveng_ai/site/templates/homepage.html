@@ -2,13 +2,32 @@
 {% load markdown_tags %}
 
 {% block content %}
-<h2>{{ contents.homepage.title|default:"Welcome to RevEng AI" }}</h2>
+<h2>{{ contents.reveng_ai.name|default:"RevEng AI" }}</h2>
 
-{% if contents.homepage.description %}
-<p>{{ contents.homepage.description }}</p>
+{% if contents.reveng_ai.summary %}
+<p><strong>{{ contents.reveng_ai.summary }}</strong></p>
 {% endif %}
 
-{% if contents.homepage.content %}
-{{ contents.homepage.content|markdown }}
+{% if contents.reveng_ai.description %}
+{{ contents.reveng_ai.description|markdown }}
+{% endif %}
+
+{% if contents.homepage.intro %}
+{{ contents.homepage.intro|markdown }}
+{% endif %}
+
+{% if upcoming_event %}
+<div class="card-highlight">
+  <h3>Upcoming Event</h3>
+  <p>
+    <strong><a href="{{ upcoming_event.get_absolute_url }}">{{ upcoming_event.title }}</a></strong><br>
+    {{ upcoming_event.start_date|date:"N j, Y" }}{% if upcoming_event.is_multiday %} – {{ upcoming_event.end_date|date:"N j, Y" }}{% endif %}
+    {% if upcoming_event.location_display != "Online" %}· {{ upcoming_event.location_display }}{% endif %}
+  </p>
+  {% if upcoming_event.summary %}
+  <p>{{ upcoming_event.summary }}</p>
+  {% endif %}
+  <a href="{{ upcoming_event.get_absolute_url }}" class="btn btn-primary">Learn more</a>
+</div>
 {% endif %}
 {% endblock %}

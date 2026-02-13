@@ -7,4 +7,11 @@
   <p>Thank you, <strong>{{ registration.name }}</strong>!</p>
   <p>{{ contents.registration.success_message|default:"We have sent a confirmation email with a link you can use to update or cancel your registration." }}</p>
 </div>
+
+{% if registration.event %}
+<p>
+  <a href="{{ registration.event.get_absolute_url }}">Back to {{ registration.event.title }}</a>
+  · <a href="{% url 'registration_calendar' uuid=registration.uuid %}">Add to calendar</a>
+</p>
+{% endif %}
 {% endblock %}

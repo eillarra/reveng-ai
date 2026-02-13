@@ -29,10 +29,11 @@ class WebView(View):
     def get_page_title(self) -> str:
         return self.page_title
 
-    def get_contents(self) -> dict[str, str]:
-        if not self.contents_startswith:
-            return {}
-        return get_contents(self.contents_startswith)
+    def get_contents(self) -> dict[str, dict[str, str]]:
+        contents = get_contents("reveng_ai.")
+        if self.contents_startswith and self.contents_startswith != "reveng_ai.":
+            contents.update(get_contents(self.contents_startswith))
+        return contents
 
     def get_schema(self, request: HttpRequest, **kwargs: Any) -> dict[str, Any] | None:
         """Return the JSON-LD schema dict for this page, or None.
@@ -42,7 +43,8 @@ class WebView(View):
         """
         if self.schema_class is None:
             return None
-        return self.schema_class(request).to_graph(kwargs.get("contents", {}))
+        contents = kwargs.pop("contents", {})
+        return self.schema_class(request).to_graph(contents, **kwargs)
 
     def get_context_data(self, request: HttpRequest, **kwargs: Any) -> dict[str, Any]:
         """Build the template context with contents, schema, and page title.

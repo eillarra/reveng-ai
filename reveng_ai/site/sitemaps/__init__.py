@@ -1,3 +1,10 @@
 """RevEng AI sitemap package."""
 
-from .pages import *  # noqa: F401, F403
+from .events import EventsSitemap
+from .pages import PagesSitemap
+
+
+__all__ = [
+    "EventsSitemap",
+    "PagesSitemap",
+]

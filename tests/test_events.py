@@ -1,0 +1,537 @@
+"""Tests for Event and Place models."""
+
+from datetime import date, datetime, timedelta
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from reveng_ai.models import Event, FeeConfig, Session
+from reveng_ai.models.registrations import DietaryRequirements
+from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory
+
+
+@pytest.mark.django_db
+class TestPlaceModel:
+    """Tests for the Place model."""
+
+    def test_place_creation(self):
+        place = PlaceFactory.create(name="Technicum", city="Ghent", country="BE")
+        assert place.name == "Technicum"
+        assert place.city == "Ghent"
+        assert place.country == "BE"
+        assert place.uuid is not None
+
+    def test_place_str_with_city(self):
+        place = PlaceFactory.create(name="Technicum", city="Ghent")
+        assert str(place) == "Technicum (Ghent)"
+
+    def test_place_str_without_city(self):
+        place = PlaceFactory.create(name="Online Venue", city="")
+        assert str(place) == "Online Venue"
+
+    def test_place_schema_org(self):
+        place = PlaceFactory.create(
+            name="Technicum",
+            address="Sint-Pietersnieuwstraat 41",
+            postal_code="9000",
+            city="Ghent",
+            country="BE",
+        )
+        schema = place.to_schema_org()
+        assert schema["@type"] == "Place"
+        assert schema["name"] == "Technicum"
+        assert schema["address"]["@type"] == "PostalAddress"
+        assert schema["address"]["addressLocality"] == "Ghent"
+        assert schema["address"]["addressCountry"] == "BE"
+
+    def test_place_schema_org_custom_type(self):
+        place = PlaceFactory.create(schema_org_type="EventVenue")
+        schema = place.to_schema_org()
+        assert schema["@type"] == "EventVenue"
+
+
+@pytest.mark.django_db
+class TestEventModel:
+    """Tests for the Event model."""
+
+    def test_event_creation(self):
+        event = EventFactory.create(title="RevEng AI Kick-off")
+        assert event.title == "RevEng AI Kick-off"
+        assert event.type == Event.Type.KICKOFF
+        assert event.uuid is not None
+
+    def test_event_str(self):
+        event = EventFactory.create(title="Demo Day")
+        assert str(event) == "Demo Day"
+
+    def test_event_is_past(self):
+        today = timezone.now().date()
+        past = EventFactory.create(
+            start_date=today - timedelta(days=10),
+            end_date=today - timedelta(days=5),
+        )
+        future = EventFactory.create(
+            start_date=today + timedelta(days=5),
+            end_date=today + timedelta(days=10),
+        )
+        assert past.is_past is True
+        assert future.is_past is False
+
+    def test_event_is_multiday(self):
+        today = timezone.now().date()
+        single = EventFactory.create(
+            start_date=today,
+            end_date=today,
+        )
+        multi = EventFactory.create(
+            start_date=today,
+            end_date=today + timedelta(days=2),
+        )
+        assert single.is_multiday is False
+        assert multi.is_multiday is True
+
+    def test_event_is_free_by_default(self):
+        event = EventFactory.create()
+        assert event.is_free is True
+
+    def test_event_with_fees(self):
+        event = EventFactory.create(
+            fee_config={"regular": 50, "student": 25, "currency": "EUR"},
+        )
+        assert event.is_free is False
+        assert event.fees.regular == 50
+        assert event.fees.student == 25
+
+    def test_event_fees_defaults(self):
+        event = EventFactory.create(fee_config={})
+        fees = event.fees
+        assert fees.regular == 0
+        assert fees.student == 0
+        assert fees.currency == "EUR"
+
+    def test_event_location_display_with_place(self):
+        place = PlaceFactory.create(name="Technicum", city="Ghent")
+        event = EventFactory.create(place=place)
+        assert event.location_display == "Technicum (Ghent)"
+
+    def test_event_location_display_external_location(self):
+        event = EventFactory.create(external_location="EPFL, Lausanne")
+        assert event.location_display == "EPFL, Lausanne"
+
+    def test_event_location_display_online(self):
+        event = EventFactory.create()
+        assert event.location_display == "Online"
+
+    def test_event_ordering(self):
+        today = timezone.now().date()
+        older = EventFactory.create(
+            title="Older",
+            start_date=today - timedelta(days=30),
+            end_date=today - timedelta(days=25),
+        )
+        newer = EventFactory.create(
+            title="Newer",
+            start_date=today,
+            end_date=today + timedelta(days=1),
+        )
+        events = list(Event.objects.all())
+        assert events[0] == newer
+        assert events[1] == older
+
+    def test_event_schema_org_basic(self):
+        event = EventFactory.create(
+            title="Kick-off",
+            summary="A short summary.",
+            description="Our first event with a longer description.",
+            start_date=date(2026, 3, 15),
+            end_date=date(2026, 3, 15),
+        )
+        schema = event.to_schema_org()
+        assert schema["@type"] == "Event"
+        assert schema["name"] == "Kick-off"
+        assert schema["startDate"] == "2026-03-15"
+        assert schema["description"] == "A short summary."
+
+    def test_event_schema_org_falls_back_to_description(self):
+        event = EventFactory.create(
+            summary="",
+            description="Full description used as fallback.",
+        )
+        schema = event.to_schema_org()
+        assert schema["description"] == "Full description used as fallback."
+
+    def test_event_schema_org_with_place(self):
+        place = PlaceFactory.create(name="Technicum", city="Ghent", country="BE")
+        event = EventFactory.create(place=place)
+        schema = event.to_schema_org()
+        assert "location" in schema
+        assert schema["location"]["name"] == "Technicum"
+
+    def test_event_schema_org_with_fees(self):
+        event = EventFactory.create(fee_config={"regular": 100, "currency": "EUR"})
+        schema = event.to_schema_org()
+        assert schema["offers"]["@type"] == "Offer"
+        assert schema["offers"]["price"] == 100
+
+    def test_event_schema_org_workshop_type(self):
+        event = EventFactory.create(type=Event.Type.WORKSHOP)
+        schema = event.to_schema_org()
+        assert schema["@type"] == "EducationEvent"
+
+
+@pytest.mark.django_db
+class TestExternalEvents:
+    """Tests for external event logic (orthogonal to event type)."""
+
+    def test_event_without_url_is_not_external(self):
+        event = EventFactory.create(external_url="")
+        assert event.is_external is False
+
+    def test_event_with_url_is_external(self):
+        event = EventFactory.create(external_url="https://example.com/conf")
+        assert event.is_external is True
+
+    @pytest.mark.parametrize("event_type", list(Event.Type))
+    def test_any_type_can_be_external(self, event_type: str):
+        event = EventFactory.create(type=event_type, external_url="https://ext.example.com")
+        assert event.is_external is True
+
+    def test_external_workshop(self):
+        event = EventFactory.create(
+            type=Event.Type.WORKSHOP,
+            external_url="https://conf.example.com/workshop",
+            external_location="MIT, Cambridge",
+        )
+        assert event.is_external is True
+        assert event.type == Event.Type.WORKSHOP
+        assert event.location_display == "MIT, Cambridge"
+
+    def test_external_event_cannot_open_registration(self):
+        event = EventFactory.create(
+            external_url="https://example.com/conf",
+            is_open=True,
+        )
+        with pytest.raises(ValidationError) as exc_info:
+            event.clean()
+        assert "is_open" in exc_info.value.message_dict
+
+
+@pytest.mark.django_db
+class TestCapacityAndWaitlist:
+    """Tests for max_participants, waiting list, and spot promotion."""
+
+    def test_unlimited_event_is_not_full(self):
+        event = EventFactory.create(max_participants=0)
+        assert event.has_participant_limit is False
+        assert event.is_full is False
+        assert event.available_spots is None
+
+    def test_available_spots_decreases(self):
+        event = EventFactory.create(max_participants=2)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        assert event.available_spots == 1
+
+    def test_event_becomes_full(self):
+        event = EventFactory.create(max_participants=2)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        assert event.is_full is True
+        assert event.available_spots == 0
+
+    def test_unconfirmed_registrations_dont_count(self):
+        event = EventFactory.create(max_participants=1)
+        RegistrationFactory.create(event=event, is_confirmed=False)
+        assert event.is_full is False
+        assert event.available_spots == 1
+
+    def test_auto_waitlist_when_full(self):
+        event = EventFactory.create(max_participants=1)
+        first = RegistrationFactory.create(event=event, is_confirmed=True)
+        second = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        assert first.has_spot is True
+        assert second.has_spot is False
+        assert second.is_waitlisted is True
+
+    def test_no_waitlist_when_unlimited(self):
+        event = EventFactory.create(max_participants=0)
+        reg = RegistrationFactory.create(event=event, is_confirmed=True)
+        assert reg.has_spot is True
+
+    def test_no_waitlist_without_event(self):
+        reg = RegistrationFactory.create(event=None)
+        assert reg.has_spot is True
+
+    def test_promote_on_delete(self):
+        event = EventFactory.create(max_participants=1)
+        first = RegistrationFactory.create(event=event, is_confirmed=True)
+        second = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        assert second.has_spot is False
+
+        first.delete()
+        second.refresh_from_db()
+        assert second.has_spot is True
+
+    def test_promote_respects_order(self):
+        event = EventFactory.create(max_participants=1)
+        first = RegistrationFactory.create(event=event, is_confirmed=True)
+        second = RegistrationFactory.create(event=event, is_confirmed=True)
+        third = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        first.delete()
+        second.refresh_from_db()
+        third.refresh_from_db()
+        assert second.has_spot is True
+        assert third.has_spot is False
+
+    def test_no_promotion_when_still_full(self):
+        event = EventFactory.create(max_participants=2)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        waitlisted = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        assert waitlisted.has_spot is False
+        result = event.promote_from_waitlist()
+        assert result is None
+
+    def test_no_promotion_when_no_waitlist(self):
+        event = EventFactory.create(max_participants=5)
+        reg = RegistrationFactory.create(event=event, is_confirmed=True)
+        reg.delete()
+        result = event.promote_from_waitlist()
+        assert result is None
+
+    def test_delete_waitlisted_no_promotion(self):
+        event = EventFactory.create(max_participants=1)
+        first = RegistrationFactory.create(event=event, is_confirmed=True)
+        second = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        second.delete()
+        first.refresh_from_db()
+        assert first.has_spot is True
+
+
+@pytest.mark.django_db
+class TestRegistrationWithEvent:
+    """Tests for Registration linked to an Event."""
+
+    def test_registration_with_event(self):
+        event = EventFactory.create(title="Kick-off")
+        registration = RegistrationFactory.create(event=event)
+        assert registration.event == event
+        assert registration in event.registrations.all()
+
+    def test_registration_without_event(self):
+        registration = RegistrationFactory.create(event=None)
+        assert registration.event is None
+
+    def test_registration_dietary_defaults(self):
+        registration = RegistrationFactory.create()
+        dietary = registration.dietary_requirements
+        assert dietary.vegetarian is False
+        assert dietary.vegan is False
+        assert dietary.other == ""
+
+    def test_registration_dietary_full(self):
+        registration = RegistrationFactory.create(
+            dietary={"vegetarian": True, "other": "nut allergy"},
+        )
+        dietary = registration.dietary_requirements
+        assert dietary.vegetarian is True
+        assert dietary.other == "nut allergy"
+
+
+class TestFeeConfigPydantic:
+    """Tests for the FeeConfig pydantic model."""
+
+    def test_defaults(self):
+        config = FeeConfig()
+        assert config.regular == 0
+        assert config.student == 0
+        assert config.currency == "EUR"
+        assert config.early_deadline is None
+
+    def test_with_early_bird(self):
+        config = FeeConfig(
+            regular=100,
+            student=50,
+            early_deadline=datetime(2026, 3, 1).date(),
+            early_regular=80,
+            early_student=40,
+        )
+        assert config.early_regular == 80
+        assert config.early_deadline == date(2026, 3, 1)
+
+    def test_serialization_roundtrip(self):
+        config = FeeConfig(regular=100, student=50)
+        data = config.model_dump()
+        restored = FeeConfig.model_validate(data)
+        assert restored.regular == 100
+
+
+class TestDietaryRequirementsPydantic:
+    """Tests for the DietaryRequirements pydantic model."""
+
+    def test_defaults(self):
+        dietary = DietaryRequirements()
+        assert dietary.vegetarian is False
+        assert dietary.vegan is False
+        assert dietary.other == ""
+
+    def test_custom_values(self):
+        dietary = DietaryRequirements(vegan=True, other="nut allergy")
+        assert dietary.vegan is True
+        assert dietary.other == "nut allergy"
+
+
+@pytest.mark.django_db
+class TestSessionModel:
+    """Tests for the Session model."""
+
+    def test_session_creation(self):
+        session = SessionFactory.create(title="Morning Meeting")
+        assert session.title == "Morning Meeting"
+        assert session.event is not None
+        assert session.uuid is not None
+
+    def test_session_str(self):
+        session = SessionFactory.create(title="Advisory Board")
+        assert str(session) == "Advisory Board"
+
+    def test_session_ordering(self):
+        event = EventFactory.create()
+        early = SessionFactory.create(
+            event=event,
+            title="Morning",
+            start_at=timezone.now(),
+            end_at=timezone.now() + timedelta(hours=2),
+        )
+        late = SessionFactory.create(
+            event=event,
+            title="Afternoon",
+            start_at=timezone.now() + timedelta(hours=4),
+            end_at=timezone.now() + timedelta(hours=6),
+        )
+        sessions = list(event.sessions.all())
+        assert sessions[0] == early
+        assert sessions[1] == late
+
+    def test_optional_session(self):
+        session = SessionFactory.create(visibility=Session.Visibility.OPTIONAL)
+        assert session.is_optional is True
+        assert session.visibility == Session.Visibility.OPTIONAL
+
+    def test_required_session(self):
+        session = SessionFactory.create(visibility=Session.Visibility.REQUIRED)
+        assert session.is_required is True
+        assert session.is_optional is False
+
+    def test_private_session(self):
+        session = SessionFactory.create(visibility=Session.Visibility.PRIVATE)
+        assert session.is_private is True
+        assert session.is_optional is False
+        assert len(session.invite_code) == 8
+
+    def test_invite_code_auto_generated(self):
+        s1 = SessionFactory.create()
+        s2 = SessionFactory.create()
+        assert len(s1.invite_code) == 8
+        assert len(s2.invite_code) == 8
+        assert s1.invite_code != s2.invite_code
+
+    def test_session_schema_org(self):
+        session = SessionFactory.create(title="Public Session")
+        schema = session.to_schema_org()
+        assert schema["@type"] == "Event"
+        assert schema["name"] == "Public Session"
+        assert "startDate" in schema
+        assert "endDate" in schema
+
+    def test_event_schema_org_has_part(self):
+        event = EventFactory.create(
+            start_date=date(2026, 4, 2),
+            end_date=date(2026, 4, 2),
+        )
+        SessionFactory.create(event=event, title="Morning Session")
+        SessionFactory.create(event=event, title="Afternoon Session")
+        schema = event.to_schema_org()
+        assert "hasPart" in schema
+        assert len(schema["hasPart"]) == 2
+        assert schema["hasPart"][0]["name"] == "Morning Session"
+
+    def test_registration_sessions_m2m(self):
+        event = EventFactory.create()
+        optional = SessionFactory.create(event=event, visibility=Session.Visibility.OPTIONAL, title="Optional")
+        registration = RegistrationFactory.create(event=event)
+        registration.sessions.add(optional)
+        assert optional in registration.sessions.all()
+        assert registration in optional.registrations.all()
+
+
+@pytest.mark.django_db
+class TestEventViews:
+    """Tests for event list and detail views."""
+
+    def test_event_list_page(self):
+        EventFactory.create(title="Upcoming Event")
+        client = Client()
+        response = client.get(reverse("event_list"))
+        assert response.status_code == 200
+        assert b"Upcoming Event" in response.content
+
+    def test_event_list_separates_past_and_upcoming(self):
+        today = timezone.now().date()
+        EventFactory.create(
+            title="Past One",
+            start_date=today - timedelta(days=10),
+            end_date=today - timedelta(days=5),
+        )
+        EventFactory.create(title="Future One")
+        client = Client()
+        response = client.get(reverse("event_list"))
+        content = response.content.decode()
+        assert "Past One" in content
+        assert "Future One" in content
+
+    def test_event_detail_page(self):
+        event = EventFactory.create(title="Kick-off")
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+        assert response.status_code == 200
+        assert b"Kick-off" in response.content
+
+    def test_event_detail_has_json_ld(self):
+        event = EventFactory.create(title="Demo Day")
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+        assert b"application/ld+json" in response.content
+        assert b"Demo Day" in response.content
+
+    def test_event_detail_shows_sessions(self):
+        event = EventFactory.create()
+        SessionFactory.create(event=event, title="Morning Block")
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+        assert b"Morning Block" in response.content
+
+    def test_event_detail_404_for_invalid_uuid(self):
+        import uuid as uuid_mod
+
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": uuid_mod.uuid4()}))
+        assert response.status_code == 404
+
+    def test_event_list_in_nav(self):
+        client = Client()
+        response = client.get(reverse("homepage"))
+        assert b"/events/" in response.content
+
+    def test_homepage_shows_upcoming_event(self):
+        EventFactory.create(title="Next Big Thing")
+        client = Client()
+        response = client.get(reverse("homepage"))
+        assert b"Next Big Thing" in response.content

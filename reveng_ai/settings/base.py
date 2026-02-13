@@ -17,7 +17,6 @@ DEBUG = True
 ADMINS = (("eillarra", "eneko.illarramendi@ugent.be"),)
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "DJANGO_SECRET_KEY")
 SITE_ID = int(os.environ.get("SITE_ID", 1))
-REGISTRATION_CODE = os.environ.get("REGISTRATION_CODE", "")
 
 INSTALLED_APPS = [
     "whitenoise.runserver_nostatic",
@@ -93,6 +92,7 @@ PASSWORD_HASHERS = [
 ]
 
 AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 

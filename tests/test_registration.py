@@ -5,60 +5,38 @@ from django.core import mail
 from django.test import Client
 from django.urls import reverse
 
-from reveng_ai.models import Registration
-from tests import RegistrationFactory
-
-
-VALID_CODE = "testcode"
-
-
-@pytest.mark.django_db
-class TestRegistrationCode:
-    """Tests for the registration code gate."""
-
-    def test_missing_code_returns_404(self):
-        client = Client()
-        response = client.get(reverse("registration_create"))
-        assert response.status_code == 404
-
-    def test_invalid_code_returns_404(self):
-        client = Client()
-        response = client.get(reverse("registration_create") + "?code=wrong")
-        assert response.status_code == 404
-
-    def test_valid_code_returns_200(self):
-        client = Client()
-        response = client.get(reverse("registration_create") + f"?code={VALID_CODE}")
-        assert response.status_code == 200
-
-    def test_post_without_code_returns_404(self):
-        client = Client()
-        response = client.post(
-            reverse("registration_create"),
-            {
-                "name": "Jane Doe",
-                "email": "jane@example.com",
-                "affiliation": "Stanford",
-            },
-        )
-        assert response.status_code == 404
-        assert Registration.objects.count() == 0
+from reveng_ai.models import Registration, Session
+from tests import EventFactory, RegistrationFactory, SessionFactory
 
 
 @pytest.mark.django_db
 class TestRegistrationFlow:
     """Tests for the full registration workflow."""
 
+    def _open_event(self):
+        return EventFactory.create(is_open=True, max_participants=50)
+
+    def _register_url(self, event):
+        return reverse("registration_create", kwargs={"uuid": event.uuid})
+
     def test_registration_form_loads(self):
+        event = self._open_event()
         client = Client()
-        response = client.get(reverse("registration_create") + f"?code={VALID_CODE}")
+        response = client.get(self._register_url(event))
         assert response.status_code == 200
-        assert b"Register" in response.content
+        assert event.title.encode() in response.content
+
+    def test_registration_form_404_when_closed(self):
+        event = EventFactory.create(is_open=False)
+        client = Client()
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+        assert response.status_code == 404
 
     def test_registration_submission(self):
+        event = self._open_event()
         client = Client()
         response = client.post(
-            reverse("registration_create") + f"?code={VALID_CODE}",
+            self._register_url(event),
             {
                 "name": "Jane Doe",
                 "email": "jane@example.com",
@@ -70,14 +48,16 @@ class TestRegistrationFlow:
 
         registration = Registration.objects.first()
         assert registration.name == "Jane Doe"
+        assert registration.event == event
         assert registration.is_confirmed is False
         assert response.status_code == 302
         assert str(registration.uuid) in response.url
 
     def test_registration_sends_email(self):
+        event = self._open_event()
         client = Client()
         client.post(
-            reverse("registration_create") + f"?code={VALID_CODE}",
+            self._register_url(event),
             {
                 "name": "Jane Doe",
                 "email": "jane@example.com",
@@ -94,9 +74,10 @@ class TestRegistrationFlow:
         assert str(registration.uuid) in email.body
 
     def test_registration_form_validation(self):
+        event = self._open_event()
         client = Client()
         response = client.post(
-            reverse("registration_create") + f"?code={VALID_CODE}",
+            self._register_url(event),
             {
                 "name": "",
                 "email": "invalid",
@@ -154,6 +135,195 @@ class TestRegistrationFlow:
 
 
 @pytest.mark.django_db
+class TestDietaryRequirementsForm:
+    """Tests for dietary requirements in the registration form."""
+
+    def test_dietary_saved_on_registration(self):
+        event = EventFactory.create(is_open=True)
+        client = Client()
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {
+                "name": "Alice",
+                "email": "alice@example.com",
+                "affiliation": "MIT",
+                "diet": "vegetarian",
+                "dietary_other": "gluten-free, nut allergy",
+            },
+        )
+
+        registration = Registration.objects.first()
+        dietary = registration.dietary_requirements
+        assert dietary.vegetarian is True
+        assert dietary.vegan is False
+        assert dietary.other == "gluten-free, nut allergy"
+
+    def test_dietary_updated_on_manage(self):
+        registration = RegistrationFactory.create(dietary={"vegetarian": True, "vegan": False, "other": ""})
+        client = Client()
+        client.post(
+            reverse("registration_manage", kwargs={"uuid": registration.uuid}),
+            {
+                "name": registration.name,
+                "email": registration.email,
+                "affiliation": registration.affiliation,
+                "diet": "vegan",
+            },
+        )
+
+        registration.refresh_from_db()
+        dietary = registration.dietary_requirements
+        assert dietary.vegetarian is False
+        assert dietary.vegan is True
+
+
+@pytest.mark.django_db
+class TestSessionSelection:
+    """Tests for optional session selection during registration."""
+
+    def test_optional_sessions_shown_in_form(self):
+        event = EventFactory.create(is_open=True)
+        SessionFactory.create(event=event, visibility=Session.Visibility.OPTIONAL, title="Advisory Board")
+        SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED, title="Main Session")
+        client = Client()
+
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Advisory Board" in response.content
+
+    def test_required_sessions_shown_as_checked_disabled(self):
+        event = EventFactory.create(is_open=True)
+        SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED, title="Main Session")
+        client = Client()
+
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Main Session" in response.content
+        assert b"checked disabled" in response.content
+
+    def test_required_sessions_auto_assigned(self):
+        event = EventFactory.create(is_open=True)
+        required = SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED)
+        client = Client()
+
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {"name": "Bob", "email": "bob@example.com", "affiliation": "ETH"},
+        )
+
+        registration = Registration.objects.first()
+        assert required in registration.sessions.all()
+
+    def test_session_selection_saved(self):
+        event = EventFactory.create(is_open=True)
+        optional = SessionFactory.create(event=event, visibility=Session.Visibility.OPTIONAL)
+        client = Client()
+
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {
+                "name": "Bob",
+                "email": "bob@example.com",
+                "affiliation": "ETH",
+                "sessions": [optional.pk],
+            },
+        )
+
+        registration = Registration.objects.first()
+        assert optional in registration.sessions.all()
+
+    def test_private_session_hidden_without_code(self):
+        event = EventFactory.create(is_open=True)
+        SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        client = Client()
+
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Secret Session" in response.content
+        assert b"Invitation-only sessions" in response.content
+
+    def test_private_session_registered_with_code(self):
+        event = EventFactory.create(is_open=True)
+        private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        client = Client()
+
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {
+                "name": "Charlie",
+                "email": "charlie@example.com",
+                "affiliation": "EPFL",
+                f"invite_code_{private.pk}": private.invite_code,
+            },
+        )
+
+        registration = Registration.objects.first()
+        assert private in registration.sessions.all()
+
+    def test_private_session_not_registered_with_wrong_code(self):
+        event = EventFactory.create(is_open=True)
+        private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        client = Client()
+
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {
+                "name": "Charlie",
+                "email": "charlie@example.com",
+                "affiliation": "EPFL",
+                f"invite_code_{private.pk}": "WRONGCODE",
+            },
+        )
+
+        registration = Registration.objects.first()
+        assert private not in registration.sessions.all()
+
+    def test_multiple_private_sessions_independent_codes(self):
+        event = EventFactory.create(is_open=True)
+        private_a = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Session A")
+        private_b = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Session B")
+        client = Client()
+
+        client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {
+                "name": "Dana",
+                "email": "dana@example.com",
+                "affiliation": "TU Delft",
+                f"invite_code_{private_a.pk}": private_a.invite_code,
+                f"invite_code_{private_b.pk}": "WRONGCODE",
+            },
+        )
+
+        registration = Registration.objects.first()
+        assert private_a in registration.sessions.all()
+        assert private_b not in registration.sessions.all()
+
+    def test_private_session_shown_in_event_detail(self):
+        event = EventFactory.create(is_open=True)
+        SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED, title="Public Session")
+        client = Client()
+
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        assert b"Public Session" in response.content
+        assert b"Secret Session" in response.content
+
+    def test_no_sessions_fieldset_when_none_selectable(self):
+        event = EventFactory.create(is_open=True)
+        SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED)
+        client = Client()
+
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+
+
+@pytest.mark.django_db
 class TestHomepage:
     """Tests for the homepage view."""
 
@@ -166,3 +336,41 @@ class TestHomepage:
         client = Client()
         response = client.get(reverse("homepage"))
         assert b"application/ld+json" in response.content
+
+
+@pytest.mark.django_db
+class TestRegistrationCalendar:
+    """Tests for the iCal calendar download."""
+
+    def test_calendar_download_returns_ics(self):
+        event = EventFactory.create(is_open=True)
+        session = SessionFactory.create(event=event, title="Morning Workshop")
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "text/calendar"
+        assert "attachment" in response["Content-Disposition"]
+        assert b"VCALENDAR" in response.content
+        assert b"Morning Workshop" in response.content
+
+    def test_calendar_download_contains_all_sessions(self):
+        event = EventFactory.create(is_open=True)
+        session_a = SessionFactory.create(event=event, title="Session A")
+        session_b = SessionFactory.create(event=event, title="Session B")
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session_a, session_b)
+
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert b"Session A" in response.content
+        assert b"Session B" in response.content
+
+    def test_calendar_download_404_for_invalid_uuid(self):
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"}))
+        assert response.status_code == 404

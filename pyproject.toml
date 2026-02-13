@@ -12,6 +12,7 @@ dependencies = [
   "django-allauth[socialaccount]",
   "django-storages[s3]",
   "gunicorn",
+  "ical",
   "mistune",
   "mysqlclient",
   "pydantic",

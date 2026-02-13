@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Upcoming Events</h2>
+
+{% if upcoming_events %}
+<ul>
+  {% for event in upcoming_events %}
+  <li>
+    <a href="{{ event.get_absolute_url }}">{{ event.title }}</a>
+    — {{ event.start_date|date:"N j, Y" }}
+    {% if event.is_multiday %} – {{ event.end_date|date:"N j, Y" }}{% endif %}
+    {% if event.location_display != "Online" %}· {{ event.location_display }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No upcoming events at the moment.</p>
+{% endif %}
+
+{% if past_events %}
+<h2>Past Events</h2>
+<ul>
+  {% for event in past_events %}
+  <li>
+    <a href="{{ event.get_absolute_url }}">{{ event.title }}</a>
+    — {{ event.start_date|date:"N j, Y" }}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
