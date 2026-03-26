@@ -1,6 +1,8 @@
 """Registration form for RevEng AI."""
 
 from django import forms
+from django.core import signing
+from django.urls import reverse
 
 from reveng_ai.models import Event, Registration, Session
 from reveng_ai.models.registrations import DietaryRequirements
@@ -97,6 +99,29 @@ class RegistrationForm(forms.ModelForm):
             for session in self.private_sessions:
                 if session.pk in registered_private_pks:
                     self.fields[f"invite_code_{session.pk}"].initial = session.invite_code
+
+    def clean_email(self) -> str:
+        """Validate that this email is not already registered for the event.
+
+        When a duplicate is found, a signed resend token is attached to the
+        form (``self.resend_token``) so the template can render a one-click
+        link without exposing the registration UUID directly.
+
+        :returns: The cleaned email value.
+        :raises forms.ValidationError: If a registration with this email already exists for the event.
+        """
+        email = self.cleaned_data.get("email")
+        instance = self.instance
+
+        if email and self.event:
+            duplicate = self.event.registrations.filter(email__iexact=email).exclude(pk=instance.pk).first()
+            if duplicate:
+                token = signing.dumps(str(duplicate.uuid), salt="resend-confirmation")
+                resend_url = reverse("registration_resend", kwargs={"uuid": self.event.uuid}) + f"?t={token}"
+                self.resend_token = resend_url
+                raise forms.ValidationError("This email address is already registered for this event.")
+
+        return email.lower() if email else email
 
     @staticmethod
     def _session_label(session: Session) -> str:

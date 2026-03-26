@@ -14,6 +14,7 @@ from .views import (
     RegistrationDeleteView,
     RegistrationManageView,
     RegistrationSuccessView,
+    ResendConfirmationView,
 )
 
 
@@ -27,6 +28,7 @@ urlpatterns = [
     path("events/", EventListView.as_view(), name="event_list"),
     path("events/<uuid:uuid>/", EventDetailView.as_view(), name="event_detail"),
     path("events/<uuid:uuid>/register/", RegistrationCreateView.as_view(), name="registration_create"),
+    path("events/<uuid:uuid>/register/resend/", ResendConfirmationView.as_view(), name="registration_resend"),
     path("register/deleted/", RegistrationDeletedView.as_view(), name="registration_deleted"),
     path("register/<uuid:uuid>/", RegistrationManageView.as_view(), name="registration_manage"),
     path("register/<uuid:uuid>/success/", RegistrationSuccessView.as_view(), name="registration_success"),

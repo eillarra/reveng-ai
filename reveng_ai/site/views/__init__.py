@@ -10,6 +10,7 @@ from .registration import (
     RegistrationDeleteView,
     RegistrationManageView,
     RegistrationSuccessView,
+    ResendConfirmationView,
 )
 
 
@@ -23,5 +24,6 @@ __all__ = [
     "RegistrationDeleteView",
     "RegistrationManageView",
     "RegistrationSuccessView",
+    "ResendConfirmationView",
     "WebView",
 ]

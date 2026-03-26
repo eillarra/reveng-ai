@@ -115,6 +115,23 @@ class TestRegistrationFlow:
         assert response.status_code == 200
         assert Registration.objects.count() == 0
 
+    def test_duplicate_email_registration_rejected(self):
+        event = self._open_event()
+        client = Client()
+        client.post(
+            self._register_url(event),
+            {"name": "Jane Doe", "email": "jane@example.com", "affiliation": "Stanford"},
+        )
+        assert Registration.objects.count() == 1
+
+        response = client.post(
+            self._register_url(event),
+            {"name": "Jane Doe Again", "email": "jane@example.com", "affiliation": "Stanford"},
+        )
+        assert response.status_code == 200
+        assert Registration.objects.count() == 1
+        assert "register/resend/" in response.content.decode()
+
     def test_manage_page_confirms_registration(self):
         registration = RegistrationFactory.create(is_confirmed=False)
         client = Client()

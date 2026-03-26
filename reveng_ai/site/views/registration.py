@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from django.core import signing
+from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
@@ -66,7 +68,17 @@ class RegistrationCreateView(WebView):
         if not form.is_valid():
             return self.render(request, {"form": form, "event": event})
 
-        registration = form.save()
+        try:
+            registration = form.save()
+        except IntegrityError:
+            # Race condition: another submission with the same email slipped through
+            # between the form validation and the DB write.
+            existing = event.registrations.filter(email=form.cleaned_data["email"]).first()
+            if existing:
+                send_registration_confirmation(existing, request)
+                return redirect("registration_success", uuid=existing.uuid)
+            raise
+
         send_registration_confirmation(registration, request)
         return redirect("registration_success", uuid=registration.uuid)
 
@@ -81,6 +93,29 @@ class RegistrationSuccessView(WebView):
     def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
         registration = get_object_or_404(Registration.objects.select_related("event"), uuid=uuid)
         return self.render(request, {"registration": registration})
+
+
+class ResendConfirmationView(WebView):
+    """Resend a registration confirmation via a short-lived signed token.
+
+    The token is generated in ``RegistrationForm.clean_email`` when a duplicate
+    is detected, and embedded as a query-string parameter in the error message
+    link.  It encodes the registration UUID and expires after one hour.
+    """
+
+    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+        event_uuid = uuid
+        token = request.GET.get("t", "")
+        try:
+            registration_uuid = signing.loads(token, salt="resend-confirmation", max_age=3600)
+        except signing.BadSignature:
+            return redirect("registration_create", uuid=event_uuid)
+
+        registration = get_object_or_404(
+            Registration.objects.select_related("event"), uuid=registration_uuid, event__uuid=event_uuid
+        )
+        send_registration_confirmation(registration, request)
+        return redirect("registration_success", uuid=registration.uuid)
 
 
 class RegistrationManageView(WebView):
