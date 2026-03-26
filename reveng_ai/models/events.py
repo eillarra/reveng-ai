@@ -191,8 +191,37 @@ class Event(BaseModel):
         return self.fees.regular == 0
 
     @property
+    def is_registration_open(self) -> bool:
+        """Whether registration is currently accepting new submissions.
+
+        Combines the manual ``is_open`` toggle with the optional deadline.
+        When a deadline is set it acts as an automatic cutoff: the form
+        becomes inaccessible once ``registration_deadline`` has passed,
+        even if ``is_open`` is still True.
+
+        :returns: True if ``is_open`` is set and the deadline has not passed.
+        """
+        if not self.is_open:
+            return False
+        return not (self.registration_deadline and timezone.now() >= self.registration_deadline)
+
+    @property
+    def spot_count(self) -> int:
+        """Number of registrations currently holding a spot.
+
+        Counts all ``has_spot=True`` registrations regardless of confirmation
+        status.  Unconfirmed registrations hold a spot until they expire.
+        This is the value used to determine whether the event is full.
+
+        :returns: Count of spot-holding registrations.
+        """
+        return self.registrations.filter(has_spot=True).count()
+
+    @property
     def confirmed_count(self) -> int:
-        """Number of confirmed registrations with a spot.
+        """Number of spot-holding registrations that have been confirmed.
+
+        Used for display and reporting only; does not affect capacity logic.
 
         :returns: Count of confirmed, non-waitlisted registrations.
         """
@@ -210,11 +239,11 @@ class Event(BaseModel):
     def is_full(self) -> bool:
         """Whether the event has reached its participant limit.
 
-        :returns: True if a limit is set and confirmed spots have reached it.
+        :returns: True if a limit is set and the spot count has reached it.
         """
         if not self.has_participant_limit:
             return False
-        return self.confirmed_count >= self.max_participants
+        return self.spot_count >= self.max_participants
 
     @property
     def available_spots(self) -> int | None:
@@ -224,7 +253,7 @@ class Event(BaseModel):
         """
         if not self.has_participant_limit:
             return None
-        return max(0, self.max_participants - self.confirmed_count)
+        return max(0, self.max_participants - self.spot_count)
 
     @property
     def location_display(self) -> str:
@@ -256,7 +285,7 @@ class Event(BaseModel):
         if self.is_full:
             return None
 
-        waitlisted = self.registrations.filter(has_spot=False, is_confirmed=True).order_by("created_at").first()
+        waitlisted = self.registrations.filter(has_spot=False).order_by("created_at").first()
 
         if waitlisted:
             waitlisted.has_spot = True

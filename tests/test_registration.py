@@ -1,9 +1,12 @@
 """Tests for the registration flow."""
 
+from datetime import timedelta
+
 import pytest
 from django.core import mail
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from reveng_ai.models import Registration, Session
 from tests import EventFactory, RegistrationFactory, SessionFactory
@@ -29,11 +32,33 @@ class TestRegistrationFlow:
         assert response.status_code == 200
         assert event.title.encode() in response.content
 
-    def test_registration_form_404_when_closed(self):
+    def test_registration_form_410_when_closed(self):
         event = EventFactory.create(is_open=False)
         client = Client()
         response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
-        assert response.status_code == 404
+        assert response.status_code == 410
+
+    def test_registration_post_410_when_closed(self):
+        event = EventFactory.create(is_open=False)
+        client = Client()
+        response = client.post(
+            reverse("registration_create", kwargs={"uuid": event.uuid}),
+            {"name": "Eve", "email": "eve@example.com", "affiliation": "EPFL"},
+        )
+        assert response.status_code == 410
+        assert Registration.objects.count() == 0
+
+    def test_registration_form_410_after_deadline(self):
+        event = EventFactory.create(is_open=True, registration_deadline=timezone.now() - timedelta(hours=1))
+        client = Client()
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+        assert response.status_code == 410
+
+    def test_registration_form_loads_before_deadline(self):
+        event = EventFactory.create(is_open=True, registration_deadline=timezone.now() + timedelta(hours=24))
+        client = Client()
+        response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+        assert response.status_code == 200
 
     def test_registration_submission(self):
         event = self._open_event()
@@ -322,6 +347,7 @@ class TestSessionSelection:
         response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
 
         assert response.status_code == 200
+        assert b"Select any additional sessions" not in response.content
 
 
 @pytest.mark.django_db

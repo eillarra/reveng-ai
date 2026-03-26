@@ -53,6 +53,17 @@ class RegistrationAdmin(admin.ModelAdmin):
     list_filter = ("is_confirmed", "has_spot", "event")
     search_fields = ("name", "email", "affiliation")
     readonly_fields = ("uuid", "has_spot", "created_at", "updated_at")
+
+    def get_actions(self, request: admin.options.HttpRequest) -> dict:
+        """Remove the bulk delete action to prevent bypassing waitlist promotion.
+
+        :param request: The current HTTP request.
+        :returns: Actions dict without the default delete_selected action.
+        """
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
     fieldsets = (
         (None, {"fields": ("event", "name", "email", "affiliation")}),
         ("Status", {"fields": ("is_confirmed", "has_spot")}),

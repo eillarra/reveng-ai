@@ -1,0 +1,92 @@
+"""Tests for background tasks."""
+
+from datetime import timedelta
+
+import pytest
+from django.core import mail
+from django.utils import timezone
+
+from reveng_ai.models import Registration
+from reveng_ai.tasks import expire_unconfirmed_registrations
+from tests import EventFactory, RegistrationFactory
+
+
+pytestmark = pytest.mark.usefixtures("email_templates")
+
+
+def _make_old(registration: Registration, hours: int = 49) -> None:
+    """Back-date a registration's created_at to simulate aging.
+
+    :param registration: The Registration to age.
+    :param hours: How many hours in the past to set created_at.
+    """
+    Registration.objects.filter(pk=registration.pk).update(created_at=timezone.now() - timedelta(hours=hours))
+
+
+@pytest.mark.django_db
+class TestExpireUnconfirmedRegistrations:
+    """Tests for the expire_unconfirmed_registrations task function."""
+
+    def test_deletes_old_unconfirmed_registration(self):
+        reg = RegistrationFactory.create(is_confirmed=False)
+        _make_old(reg)
+
+        expire_unconfirmed_registrations()
+
+        assert Registration.objects.count() == 0
+
+    def test_keeps_recently_unconfirmed_registration(self):
+        RegistrationFactory.create(is_confirmed=False)
+
+        expire_unconfirmed_registrations()
+
+        assert Registration.objects.count() == 1
+
+    def test_keeps_confirmed_registration_regardless_of_age(self):
+        reg = RegistrationFactory.create(is_confirmed=True)
+        _make_old(reg, hours=200)
+
+        expire_unconfirmed_registrations()
+
+        assert Registration.objects.count() == 1
+
+    def test_sends_expiry_email(self):
+        reg = RegistrationFactory.create(is_confirmed=False, event=EventFactory.create())
+        _make_old(reg)
+
+        expire_unconfirmed_registrations()
+
+        assert len(mail.outbox) == 1
+        assert mail.outbox[0].to == [reg.email]
+        assert "expired" in mail.outbox[0].subject.lower()
+
+    def test_custom_hours_threshold(self):
+        reg_old = RegistrationFactory.create(is_confirmed=False)
+        _make_old(reg_old, hours=10)
+        reg_recent = RegistrationFactory.create(is_confirmed=False)
+
+        expire_unconfirmed_registrations(hours=8)
+
+        assert Registration.objects.count() == 1
+        assert Registration.objects.filter(pk=reg_recent.pk).exists()
+
+    def test_promotes_waitlisted_when_spot_holder_expires(self):
+        event = EventFactory.create(max_participants=1)
+        spot_holder = RegistrationFactory.create(event=event, is_confirmed=False)
+        waitlisted = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        assert spot_holder.has_spot is True
+        assert waitlisted.has_spot is False
+
+        _make_old(spot_holder)
+        expire_unconfirmed_registrations()
+
+        waitlisted.refresh_from_db()
+        assert waitlisted.has_spot is True
+
+    def test_returns_zero_when_nothing_to_expire(self):
+        RegistrationFactory.create(is_confirmed=False)
+
+        count = expire_unconfirmed_registrations()
+
+        assert count == 0

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>{{ contents.registration.closed_title|default:"Registration is closed" }}</h2>
+
+<p>{{ contents.registration.closed_message|default:"Registration for this event is no longer open." }}</p>
+
+{% if event %}
+<p>
+  <strong>{{ event.title }}</strong> &mdash;
+  {{ event.start_date|date:"N j, Y" }}{% if event.is_multiday %} &ndash; {{ event.end_date|date:"N j, Y" }}{% endif %}
+</p>
+{% endif %}
+
+<p><a href="{% url 'event_list' %}">See all events</a></p>
+{% endblock %}

@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from ical.calendar import Calendar
 from ical.calendar_stream import IcsCalendarStream
@@ -19,8 +19,9 @@ from .base import WebView
 class RegistrationCreateView(WebView):
     """View for creating a new event registration.
 
-    Scoped to a specific event via its UUID in the URL.  Validates that
-    registration is currently open before accepting submissions.
+    Scoped to a specific event via its UUID in the URL.  Returns a 404
+    when the event does not exist, and a 410 Gone when registration is
+    no longer open (closed manually, past deadline, or external event).
     """
 
     template_name = "registration/form.html"
@@ -28,26 +29,38 @@ class RegistrationCreateView(WebView):
     contents_startswith = "registration."
 
     def get_event(self, uuid: Any) -> Event:
-        """Fetch the event and verify registration is open.
+        """Fetch the event, raising 404 only when it does not exist.
 
         :param uuid: The event UUID.
         :returns: The Event instance.
-        :raises Http404: If the event does not exist or is not open.
+        :raises Http404: If no event with this UUID exists.
         """
-        event = get_object_or_404(Event.objects.select_related("place").prefetch_related("sessions"), uuid=uuid)
-        if not event.is_open or event.is_external:
-            raise Http404
-        return event
+        return get_object_or_404(Event.objects.select_related("place").prefetch_related("sessions"), uuid=uuid)
+
+    def _registration_closed_response(self, request: HttpRequest, event: Event) -> HttpResponse:
+        """Render the 410 Gone page shown when registration is no longer available.
+
+        :param request: The HTTP request.
+        :param event: The event whose registration is closed.
+        :returns: HTTP 410 response with the closed template.
+        """
+        context = self.get_context_data(request)
+        context["event"] = event
+        return render(request, "registration/closed.html", context, status=410)
 
     def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
-        """Display the registration form for the event."""
+        """Display the registration form, or the closed page if not open."""
         event = self.get_event(uuid)
+        if not event.is_registration_open or event.is_external:
+            return self._registration_closed_response(request, event)
         form = RegistrationForm(event=event)
         return self.render(request, {"form": form, "event": event})
 
     def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
-        """Process the registration form submission."""
+        """Process the registration form submission, or return 410 if not open."""
         event = self.get_event(uuid)
+        if not event.is_registration_open or event.is_external:
+            return self._registration_closed_response(request, event)
         form = RegistrationForm(request.POST, event=event)
 
         if not form.is_valid():

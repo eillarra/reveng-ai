@@ -183,6 +183,40 @@ class TestEventModel:
 
 
 @pytest.mark.django_db
+class TestRegistrationDeadline:
+    """Tests for the is_registration_open property and its deadline enforcement."""
+
+    def test_open_event_without_deadline(self):
+        event = EventFactory.create(is_open=True, registration_deadline=None)
+        assert event.is_registration_open is True
+
+    def test_closed_event_without_deadline(self):
+        event = EventFactory.create(is_open=False, registration_deadline=None)
+        assert event.is_registration_open is False
+
+    def test_open_event_with_future_deadline(self):
+        event = EventFactory.create(
+            is_open=True,
+            registration_deadline=timezone.now() + timedelta(hours=24),
+        )
+        assert event.is_registration_open is True
+
+    def test_open_event_past_deadline_is_closed(self):
+        event = EventFactory.create(
+            is_open=True,
+            registration_deadline=timezone.now() - timedelta(hours=1),
+        )
+        assert event.is_registration_open is False
+
+    def test_closed_event_with_future_deadline_is_still_closed(self):
+        event = EventFactory.create(
+            is_open=False,
+            registration_deadline=timezone.now() + timedelta(hours=24),
+        )
+        assert event.is_registration_open is False
+
+
+@pytest.mark.django_db
 class TestExternalEvents:
     """Tests for external event logic (orthogonal to event type)."""
 
@@ -241,11 +275,11 @@ class TestCapacityAndWaitlist:
         assert event.is_full is True
         assert event.available_spots == 0
 
-    def test_unconfirmed_registrations_dont_count(self):
+    def test_unconfirmed_registrations_hold_spots(self):
         event = EventFactory.create(max_participants=1)
         RegistrationFactory.create(event=event, is_confirmed=False)
-        assert event.is_full is False
-        assert event.available_spots == 1
+        assert event.is_full is True
+        assert event.available_spots == 0
 
     def test_auto_waitlist_when_full(self):
         event = EventFactory.create(max_participants=1)

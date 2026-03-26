@@ -1,9 +1,10 @@
 .DS_Store
 ._*
 
-# Copilot helper files
+# Coding helper files
 
 .copilot
+.github/instructions
 
 # Python
 

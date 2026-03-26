@@ -226,7 +226,9 @@ class TestManageFormSessionPersistence:
         content = response.content.decode()
 
         assert response.status_code == 200
-        assert f'value="{optional.pk}"' in content or "selected" in content
+        # The checkbox must be present with the session's PK value and pre-checked
+        assert f'value="{optional.pk}"' in content
+        assert b"checked" in response.content
 
     def test_private_session_code_prefilled(self):
         event = EventFactory.create(is_open=True)

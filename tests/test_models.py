@@ -1,5 +1,7 @@
 """Tests for RevEng AI models."""
 
+from datetime import timedelta
+
 import pytest
 from django.db import IntegrityError
 from django.utils import timezone
@@ -119,6 +121,7 @@ class TestRegistrationModel:
 
     def test_registration_ordering(self):
         first = RegistrationFactory.create(name="First")
+        Registration.objects.filter(pk=first.pk).update(created_at=timezone.now() - timedelta(seconds=5))
         second = RegistrationFactory.create(name="Second")
 
         registrations = list(Registration.objects.all())
