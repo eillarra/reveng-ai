@@ -9,6 +9,9 @@ from reveng_ai.models import Registration, Session
 from tests import EventFactory, RegistrationFactory, SessionFactory
 
 
+pytestmark = pytest.mark.usefixtures("email_templates")
+
+
 @pytest.mark.django_db
 class TestRegistrationFlow:
     """Tests for the full registration workflow."""

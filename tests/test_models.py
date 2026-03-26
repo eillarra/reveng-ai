@@ -2,10 +2,58 @@
 
 import pytest
 from django.db import IntegrityError
+from django.utils import timezone
 
 from reveng_ai.models import Registration
 from reveng_ai.models.contents import get_contents
-from tests import ContentFactory, RegistrationFactory
+from tests import ContentFactory, EmailTemplateFactory, RegistrationFactory
+
+
+@pytest.mark.django_db
+class TestEmailTemplateModel:
+    """Tests for the EmailTemplate model."""
+
+    def test_str_returns_code(self):
+        template = EmailTemplateFactory.create(code="registration.confirmation")
+        assert str(template) == "registration.confirmation"
+
+    def test_render_interpolates_subject_variables(self):
+        template = EmailTemplateFactory.create(
+            code="test.subject",
+            subject="Hello {{ name }}",
+            body="Body.",
+        )
+        subject, _, _ = template.render({"name": "Alice"})
+        assert subject == "Hello Alice"
+
+    def test_render_interpolates_body_variables(self):
+        template = EmailTemplateFactory.create(
+            code="test.body",
+            subject="Subject",
+            body="Dear {{ name }}, welcome.",
+        )
+        _, plain, _ = template.render({"name": "Bob"})
+        assert "Bob" in plain
+
+    def test_render_converts_body_markdown_to_html(self):
+        template = EmailTemplateFactory.create(
+            code="test.markdown",
+            subject="Subject",
+            body="**Bold text**",
+        )
+        _, _, html = template.render({})
+        assert "<strong>Bold text</strong>" in html
+
+    def test_render_supports_template_tags_in_body(self):
+        template = EmailTemplateFactory.create(
+            code="test.tags",
+            subject="Subject",
+            body="{% if show %}visible{% endif %}",
+        )
+        _, plain_shown, _ = template.render({"show": True})
+        _, plain_hidden, _ = template.render({"show": False})
+        assert "visible" in plain_shown
+        assert "visible" not in plain_hidden
 
 
 @pytest.mark.django_db

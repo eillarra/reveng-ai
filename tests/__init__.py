@@ -7,7 +7,7 @@ from django.utils import timezone
 from factory import LazyFunction, Sequence, SubFactory
 from factory.django import DjangoModelFactory
 
-from reveng_ai.models import Content, Event, Place, Registration, Session
+from reveng_ai.models import Content, EmailTemplate, Event, Place, Registration, Session
 
 
 class ContentFactory(DjangoModelFactory):
@@ -63,6 +63,18 @@ class RegistrationFactory(DjangoModelFactory):
     name = "Test User"
     email = Sequence(lambda n: f"test{n}@example.com")
     affiliation = "Test University"
+
+
+class EmailTemplateFactory(DjangoModelFactory):
+    """Factory for EmailTemplate model."""
+
+    class Meta:
+        model = EmailTemplate
+        django_get_or_create = ("code",)
+
+    code = "email.template"
+    subject = Sequence(lambda n: f"Subject {n}")
+    body = "Hello {{ registration.name }}."
 
 
 @pytest.fixture

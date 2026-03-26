@@ -15,6 +15,7 @@ from .base import *  # noqa: F401, F403
 
 DEBUG = False
 ALLOWED_HOSTS = (os.environ.get("DJANGO_ALLOWED_HOST", "reveng-ai.ugent.be"),)
+SITE_URL = f"https://{os.environ.get('DJANGO_ALLOWED_HOST', 'reveng-ai.ugent.be')}"
 MEDIA_ROOT = "/storage/media/"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -75,6 +76,17 @@ CACHES = {
     },
 }
 CACHE_MIDDLEWARE_SECONDS = 30
+
+# https://huey.readthedocs.io/en/latest/django.html
+
+HUEY = {
+    "huey_class": "huey.RedisHuey",
+    "immediate": False,
+    "name": "reveng-ai",
+    "connection": {
+        "url": f"{os.environ.get('REDIS_URL', 'redis://localhost:6379')}/1",
+    },
+}
 
 # Email via UGent SMTP relay
 DEFAULT_FROM_EMAIL = "RevEng AI <no-reply@ugent.be>"

@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
+    "huey.contrib.djhuey",
     "reveng_ai.ugent_provider",
     "reveng_ai",
     "reveng_ai.site",
@@ -145,3 +146,13 @@ STATICFILES_FINDERS = (
 FILE_UPLOAD_PERMISSIONS = 0o644
 MEDIA_URL = "/media/"
 MEDIA_ROOT = SITE_ROOT / "www" / "media"
+
+SITE_URL = "http://localhost:8000"
+
+
+# https://huey.readthedocs.io/en/latest/django.html
+
+HUEY = {
+    "name": "reveng-ai",
+    "immediate": True,
+}
