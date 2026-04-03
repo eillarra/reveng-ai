@@ -73,12 +73,21 @@ class Post(FilesMixin, VideosMixin, BaseModel):
     def __str__(self) -> str:
         return self.title
 
+    def get_permanent_id_url(self) -> str:
+        """Return the stable, PK-only URL used as schema.org @id.
+
+        Visiting this URL redirects to the current canonical slug URL.
+
+        :returns: URL string for the post PK redirect.
+        """
+        return reverse("post_redirect", kwargs={"pk": self.pk})
+
     def get_absolute_url(self) -> str:
         """Return the canonical URL for this post.
 
         :returns: URL string for the post detail page.
         """
-        return reverse("post_detail", kwargs={"slug": self.slug})
+        return reverse("post_detail", kwargs={"pk": self.pk, "slug": self.slug})
 
     def save(self, *args: object, **kwargs: object) -> None:
         """Auto-generate slug from title if not already set.

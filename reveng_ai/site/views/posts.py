@@ -1,7 +1,8 @@
 """Blog post views."""
 
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
+from django.views import View
 
 from reveng_ai.models import Post
 
@@ -29,16 +30,17 @@ class PostDetailView(WebView):
 
     template_name = "posts/detail.html"
 
-    def get(self, request: HttpRequest, slug: str) -> HttpResponse:
+    def get(self, request: HttpRequest, pk: int, slug: str) -> HttpResponse:
         """Render a single post detail page.
 
         :param request: The incoming HTTP request.
-        :param slug: The unique slug of the post.
+        :param pk: The primary key of the post.
+        :param slug: The slug of the post (decorative, lookup is by PK).
         :returns: Rendered response with post content.
         """
         post = get_object_or_404(
             Post.objects.select_related("author").prefetch_related("rel_files", "rel_videos__video"),
-            slug=slug,
+            pk=pk,
             is_published=True,
         )
         public_files = post.rel_files.filter(is_public=True)
@@ -53,3 +55,17 @@ class PostDetailView(WebView):
         :returns: Generic blog page title.
         """
         return "Blog — RevEng AI"
+
+
+class PostRedirectView(View):
+    """Redirect from PK-only URL to the current canonical PK+slug URL."""
+
+    def get(self, request: HttpRequest, pk: int) -> HttpResponse:
+        """Redirect to the canonical post URL for the given PK.
+
+        :param request: The incoming HTTP request.
+        :param pk: The primary key of the post.
+        :returns: Permanent redirect to the canonical post URL.
+        """
+        post = get_object_or_404(Post, pk=pk, is_published=True)
+        return redirect(post.get_absolute_url(), permanent=True)

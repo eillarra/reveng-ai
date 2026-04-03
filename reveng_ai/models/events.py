@@ -270,6 +270,16 @@ class Event(BaseModel):
             return self.external_location
         return "Online"
 
+    def get_permanent_id_url(self) -> str:
+        """Return the stable URL for schema.org @id.
+
+        For events, the UUID-based URL is already the permanent identifier —
+        this is an alias for ``get_absolute_url()`` for API consistency.
+
+        :returns: URL string for the event detail page.
+        """
+        return reverse("event_detail", kwargs={"uuid": self.uuid})
+
     def get_absolute_url(self) -> str:
         """Get the URL for the event detail page.
 

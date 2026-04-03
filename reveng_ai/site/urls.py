@@ -11,6 +11,7 @@ from .views import (
     MediaFileView,
     PostDetailView,
     PostListView,
+    PostRedirectView,
     PublicationListView,
     RegistrationCalendarView,
     RegistrationCreateView,
@@ -31,7 +32,8 @@ urlpatterns = [
     path("", HomepageView.as_view(), name="homepage"),
     # Blog posts
     path("blog/", PostListView.as_view(), name="post_list"),
-    path("blog/<slug:slug>/", PostDetailView.as_view(), name="post_detail"),
+    path("blog/<int:pk>/", PostRedirectView.as_view(), name="post_redirect"),
+    path("blog/<int:pk>/<slug:slug>/", PostDetailView.as_view(), name="post_detail"),
     # Publications
     path("publications/", PublicationListView.as_view(), name="publication_list"),
     # Events
