@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load markdown_tags %}
+
+{% block content %}
+<article>
+  <header>
+    <h2>{{ post.title }}</h2>
+    {% if post.published_at or post.author %}
+    <p class="post-meta">
+      {% if post.published_at %}<time datetime="{{ post.published_at|date:'Y-m-d' }}">{{ post.published_at|date:"N j, Y" }}</time>{% endif %}
+      {% if post.author %}· {{ post.author.get_full_name|default:post.author.username }}{% endif %}
+    </p>
+    {% endif %}
+  </header>
+
+  {% if post.content %}
+  <div class="post-content">
+    {{ post.content|markdown }}
+  </div>
+  {% endif %}
+
+  {% with videos=post.rel_videos.all %}
+  {% if videos %}
+  <section>
+    <h3>Videos</h3>
+    <ul>
+      {% for rel in videos %}
+      <li><a href="{{ rel.video.url }}" target="_blank" rel="noopener">{{ rel.video.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% endwith %}
+
+  {% if public_files %}
+  <section>
+    <h3>Attachments</h3>
+    <ul>
+      {% for f in public_files %}
+      <li><a href="{{ f.file.url }}">{{ f.label|default:f.file.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</article>
+
+<p><a href="{% url 'post_list' %}">&larr; Back to blog</a></p>
+{% endblock %}

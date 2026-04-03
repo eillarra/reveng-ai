@@ -5,7 +5,7 @@ from django.core import signing
 from django.urls import reverse
 
 from reveng_ai.models import Event, Registration, Session
-from reveng_ai.models.registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import DietaryRequirements
 
 
 class RegistrationForm(forms.ModelForm):

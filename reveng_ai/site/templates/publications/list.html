@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Publications</h2>
+
+{% if own_publications %}
+<h3>RevEng AI Publications</h3>
+<ul>
+  {% for pub in own_publications %}
+  <li>
+    <strong>{{ pub.title }}</strong>{% if pub.year %} ({{ pub.year }}){% endif %}<br>
+    {{ pub.authors }}
+    {% if pub.venue %}— <em>{{ pub.venue }}</em>{% endif %}
+    {% if pub.doi_url %}
+    · <a href="{{ pub.doi_url }}" target="_blank" rel="noopener">DOI</a>
+    {% elif pub.url %}
+    · <a href="{{ pub.url }}" target="_blank" rel="noopener">Full text</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if external_publications %}
+<h3>Related Publications</h3>
+<ul>
+  {% for pub in external_publications %}
+  <li>
+    <strong>{{ pub.title }}</strong>{% if pub.year %} ({{ pub.year }}){% endif %}<br>
+    {{ pub.authors }}
+    {% if pub.venue %}— <em>{{ pub.venue }}</em>{% endif %}
+    {% if pub.doi_url %}
+    · <a href="{{ pub.doi_url }}" target="_blank" rel="noopener">DOI</a>
+    {% elif pub.url %}
+    · <a href="{{ pub.url }}" target="_blank" rel="noopener">Full text</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if not own_publications and not external_publications %}
+<p>No publications listed yet.</p>
+{% endif %}
+{% endblock %}

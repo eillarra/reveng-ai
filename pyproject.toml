@@ -19,6 +19,7 @@ dependencies = [
   "openpyxl",
   "pydantic",
   "redis[hiredis]",
+  "requests",
   "sentry-sdk[django]",
   "whitenoise",
   # this seems to be the latest valid version for UGent S3

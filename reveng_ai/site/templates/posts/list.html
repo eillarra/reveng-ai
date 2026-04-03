@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Blog</h2>
+
+{% if posts %}
+<ul>
+  {% for post in posts %}
+  <li>
+    <a href="{{ post.get_absolute_url }}">{{ post.title }}</a>
+    {% if post.published_at %}— <time datetime="{{ post.published_at|date:'Y-m-d' }}">{{ post.published_at|date:"N j, Y" }}</time>{% endif %}
+    {% if post.author %}· {{ post.author.get_full_name|default:post.author.username }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No posts published yet.</p>
+{% endif %}
+{% endblock %}

@@ -27,7 +27,7 @@ def generate_invite_code() -> str:
 
 
 if TYPE_CHECKING:
-    from .registrations import Registration
+    from .event_registrations import Registration
 
 
 class FeeConfig(PydanticModel):
@@ -194,14 +194,17 @@ class Event(BaseModel):
     def is_registration_open(self) -> bool:
         """Whether registration is currently accepting new submissions.
 
-        Combines the manual ``is_open`` toggle with the optional deadline.
-        When a deadline is set it acts as an automatic cutoff: the form
-        becomes inaccessible once ``registration_deadline`` has passed,
-        even if ``is_open`` is still True.
+        Combines the manual ``is_open`` toggle, the event end date, and the
+        optional deadline.  A past event is always considered closed, even if
+        ``is_open`` was never manually toggled off.  When a deadline is set it
+        acts as an additional automatic cutoff.
 
-        :returns: True if ``is_open`` is set and the deadline has not passed.
+        :returns: True if ``is_open`` is set, the event has not ended, and the
+            deadline has not passed.
         """
         if not self.is_open:
+            return False
+        if self.is_past:
             return False
         return not (self.registration_deadline and timezone.now() >= self.registration_deadline)
 

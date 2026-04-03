@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from reveng_ai.models import Event, FeeConfig, Session
-from reveng_ai.models.registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import DietaryRequirements
 from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory
 
 
@@ -212,6 +212,16 @@ class TestRegistrationDeadline:
         event = EventFactory.create(
             is_open=False,
             registration_deadline=timezone.now() + timedelta(hours=24),
+        )
+        assert event.is_registration_open is False
+
+    def test_past_event_is_closed_even_if_is_open_flag_is_true(self):
+        # Regression: is_open was never toggled off after the event ended.
+        event = EventFactory.create(
+            is_open=True,
+            start_date=timezone.now().date() - timedelta(days=2),
+            end_date=timezone.now().date() - timedelta(days=1),
+            registration_deadline=None,
         )
         assert event.is_registration_open is False
 

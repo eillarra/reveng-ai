@@ -8,6 +8,10 @@ from .views import (
     EventDetailView,
     EventListView,
     HomepageView,
+    MediaFileView,
+    PostDetailView,
+    PostListView,
+    PublicationListView,
     RegistrationCalendarView,
     RegistrationCreateView,
     RegistrationDeletedView,
@@ -25,6 +29,12 @@ sitemaps = {
 
 urlpatterns = [
     path("", HomepageView.as_view(), name="homepage"),
+    # Blog posts
+    path("blog/", PostListView.as_view(), name="post_list"),
+    path("blog/<slug:slug>/", PostDetailView.as_view(), name="post_detail"),
+    # Publications
+    path("publications/", PublicationListView.as_view(), name="publication_list"),
+    # Events
     path("events/", EventListView.as_view(), name="event_list"),
     path("events/<uuid:uuid>/", EventDetailView.as_view(), name="event_detail"),
     path("events/<uuid:uuid>/register/", RegistrationCreateView.as_view(), name="registration_create"),
@@ -34,7 +44,9 @@ urlpatterns = [
     path("register/<uuid:uuid>/success/", RegistrationSuccessView.as_view(), name="registration_success"),
     path("register/<uuid:uuid>/calendar/", RegistrationCalendarView.as_view(), name="registration_calendar"),
     path("register/<uuid:uuid>/delete/", RegistrationDeleteView.as_view(), name="registration_delete"),
-    # sitemaps
+    # File proxy (S3 private and public files)
+    path("files/<path:file>", MediaFileView.as_view(), name="media_file"),
+    # Sitemaps
     path("sitemap.xml", sitemap_views.index, {"sitemaps": sitemaps}, name="django.contrib.sitemaps.views.index"),
     path(
         "sitemap-<slug:section>.xml",

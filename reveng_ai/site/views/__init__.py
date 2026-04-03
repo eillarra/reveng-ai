@@ -2,7 +2,10 @@
 
 from .base import WebView
 from .events import EventDetailView, EventListView
+from .files import MediaFileView
 from .homepage import HomepageView
+from .posts import PostDetailView, PostListView
+from .publications import PublicationListView
 from .registration import (
     RegistrationCalendarView,
     RegistrationCreateView,
@@ -18,6 +21,10 @@ __all__ = [
     "EventDetailView",
     "EventListView",
     "HomepageView",
+    "MediaFileView",
+    "PostDetailView",
+    "PostListView",
+    "PublicationListView",
     "RegistrationCalendarView",
     "RegistrationCreateView",
     "RegistrationDeletedView",

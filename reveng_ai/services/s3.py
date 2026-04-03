@@ -3,6 +3,7 @@
 import os
 
 import boto3
+import requests
 from storages.backends.s3 import S3Storage as BaseS3Storage
 
 
@@ -31,3 +32,43 @@ def get_s3_client():
         aws_access_key_id=os.environ.get("S3_ACCESS_KEY"),
         aws_secret_access_key=os.environ.get("S3_SECRET_KEY"),
     )
+
+
+def delete_s3_object(key: str) -> None:
+    """Delete a single object from the S3 bucket.
+
+    :param key: The object key (path) to delete.
+    :raises botocore.exceptions.ClientError: If the deletion request fails.
+    """
+    client = get_s3_client()
+    bucket = os.environ.get("S3_BUCKET_NAME", "")
+    client.delete_object(Bucket=bucket, Key=key)
+
+
+def get_s3_presigned_url(object_key: str, expires: int = 3600) -> str:
+    """Generate a short-lived presigned URL for an S3 object.
+
+    :param object_key: The S3 object key.
+    :param expires: Seconds until the URL expires.
+    :returns: A presigned HTTPS URL string.
+    """
+    client = get_s3_client()
+    bucket = os.environ.get("S3_BUCKET_NAME", "")
+    return client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": bucket, "Key": object_key},
+        ExpiresIn=expires,
+    )
+
+
+def get_s3_response(object_key: str) -> requests.Response:
+    """Fetch an S3 object via a short-lived presigned URL, streaming the response.
+
+    :param object_key: The S3 object key to fetch.
+    :returns: A streaming requests.Response.
+    :raises requests.HTTPError: If the S3 request returns an error status.
+    """
+    url = get_s3_presigned_url(object_key, expires=10)
+    res = requests.get(url=url, stream=True, timeout=30)
+    res.raise_for_status()
+    return res

@@ -4,7 +4,7 @@ from django import forms
 from django.contrib import admin
 
 from reveng_ai.models import Registration
-from reveng_ai.models.registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import DietaryRequirements
 
 
 class RegistrationForm(forms.ModelForm):

@@ -6,7 +6,7 @@ from django.http import HttpRequest
 from django.urls import reverse
 
 from reveng_ai.models.emails import EmailTemplate
-from reveng_ai.models.registrations import Registration
+from reveng_ai.models.event_registrations import Registration
 
 
 def send_registration_confirmation(registration: Registration, request: HttpRequest) -> None:

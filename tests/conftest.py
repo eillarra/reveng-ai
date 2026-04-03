@@ -2,10 +2,36 @@
 
 import pytest
 
-from tests import ContentFactory, EmailTemplateFactory, EventFactory, PlaceFactory, RegistrationFactory
+from tests._factories import (
+    CommentFactory,
+    ContentFactory,
+    EmailTemplateFactory,
+    EventFactory,
+    FolderFactory,
+    PlaceFactory,
+    PostFactory,
+    PublicationFactory,
+    RegistrationFactory,
+    SessionFactory,
+    UserFactory,
+    VideoFactory,
+)
 
 
-__all__ = ["ContentFactory", "EmailTemplateFactory", "EventFactory", "PlaceFactory", "RegistrationFactory"]
+__all__ = [
+    "CommentFactory",
+    "ContentFactory",
+    "EmailTemplateFactory",
+    "EventFactory",
+    "FolderFactory",
+    "PlaceFactory",
+    "PostFactory",
+    "PublicationFactory",
+    "RegistrationFactory",
+    "SessionFactory",
+    "UserFactory",
+    "VideoFactory",
+]
 
 
 @pytest.fixture

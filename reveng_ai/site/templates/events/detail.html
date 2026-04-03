@@ -36,21 +36,27 @@
 {% endfor %}
 {% endif %}
 
-{% if event.is_open and not event.is_external %}
-<div class="card-highlight">
-  <h3>Registration</h3>
-  {% if event.is_full %}
-  <p>This event is currently full. You can still register to be placed on the waiting list.</p>
-  {% elif event.available_spots != None %}
-  <p>{{ event.available_spots }} spot{{ event.available_spots|pluralize }} remaining.</p>
+{% if not event.is_external %}
+  {% if event.is_registration_open %}
+  <div class="card-highlight">
+    <h3>Registration</h3>
+    {% if event.is_full %}
+    <p>This event is currently full. You can still register to be placed on the waiting list.</p>
+    {% elif event.available_spots != None %}
+    <p>{{ event.available_spots }} spot{{ event.available_spots|pluralize }} remaining.</p>
+    {% endif %}
+    {% if not event.is_free %}
+    <p>Registration fee: {{ event.fees.regular }} {{ event.fees.currency }}
+      {% if event.fees.student > 0 %}({{ event.fees.student }} {{ event.fees.currency }} for students){% endif %}
+    </p>
+    {% endif %}
+    <a href="{% url 'registration_create' uuid=event.uuid %}" class="btn btn-primary">Register</a>
+  </div>
+  {% else %}
+  <div class="card-muted">
+    <p>Registration for this event is closed.</p>
+  </div>
   {% endif %}
-  {% if not event.is_free %}
-  <p>Registration fee: {{ event.fees.regular }} {{ event.fees.currency }}
-    {% if event.fees.student > 0 %}({{ event.fees.student }} {{ event.fees.currency }} for students){% endif %}
-  </p>
-  {% endif %}
-  <a href="{% url 'registration_create' uuid=event.uuid %}" class="btn btn-primary">Register</a>
-</div>
 {% endif %}
 
 {% if event.is_external %}

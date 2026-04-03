@@ -1,0 +1,55 @@
+"""Blog post views."""
+
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404
+
+from reveng_ai.models import Post
+
+from .base import WebView
+
+
+class PostListView(WebView):
+    """Public list of all published blog posts."""
+
+    template_name = "posts/list.html"
+    page_title = "Blog — RevEng AI"
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        """Render the post list page.
+
+        :param request: The incoming HTTP request.
+        :returns: Rendered response with all published posts.
+        """
+        posts = Post.objects.filter(is_published=True).select_related("author")
+        return self.render(request, {"posts": posts})
+
+
+class PostDetailView(WebView):
+    """Public detail page for a single published blog post."""
+
+    template_name = "posts/detail.html"
+
+    def get(self, request: HttpRequest, slug: str) -> HttpResponse:
+        """Render a single post detail page.
+
+        :param request: The incoming HTTP request.
+        :param slug: The unique slug of the post.
+        :returns: Rendered response with post content.
+        """
+        post = get_object_or_404(
+            Post.objects.select_related("author").prefetch_related("rel_files", "rel_videos__video"),
+            slug=slug,
+            is_published=True,
+        )
+        public_files = post.rel_files.filter(is_public=True)
+        return self.render(
+            request,
+            {"post": post, "public_files": public_files, "page_title": f"{post.title} — RevEng AI"},
+        )
+
+    def get_page_title(self) -> str:
+        """Return a generic fallback title (overridden per post in get()).
+
+        :returns: Generic blog page title.
+        """
+        return "Blog — RevEng AI"
