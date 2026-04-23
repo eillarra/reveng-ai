@@ -7,7 +7,7 @@ from django.utils.safestring import mark_safe
 
 register = template.Library()
 
-_markdown = mistune.create_markdown(escape=False)
+_markdown = mistune.create_markdown(escape=True)
 
 
 @register.filter(name="markdown")

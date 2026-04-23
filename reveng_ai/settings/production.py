@@ -5,12 +5,18 @@ import os
 import re
 
 import sentry_sdk
-from django.core.exceptions import DisallowedHost
+from django.core.exceptions import DisallowedHost, ImproperlyConfigured
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 
 from .base import *  # noqa: F401, F403
+
+
+_secret_key = os.environ.get("DJANGO_SECRET_KEY")
+if not _secret_key:
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY environment variable must be set in production.")
+SECRET_KEY = _secret_key
 
 
 DEBUG = False
@@ -20,6 +26,8 @@ MEDIA_ROOT = "/storage/media/"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_REFERRER_POLICY = "strict-origin"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 CSRF_USE_SESSIONS = True
@@ -61,7 +69,7 @@ sentry_sdk.init(
     ],
     before_send=before_send,
     traces_sample_rate=0.1,
-    send_default_pii=True,
+    send_default_pii=False,
 )
 
 # Redis cache

@@ -38,7 +38,9 @@ class ContentAdmin(admin.ModelAdmin):
         return mark_safe(
             '<div id="md-preview" style="padding:1rem;border:1px solid #ccc;border-radius:4px;'
             'min-height:60px;background:#fafafa;"></div>'
-            '<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>'
+            '<script src="https://cdn.jsdelivr.net/npm/marked@15.0.11/marked.min.js"'
+            ' integrity="sha384-y8zv/gOzlx/9tuZY353SDS6qzs+VETozJn1zi0aOAssCDCUWznjXyzrchNLn6PTA"'
+            ' crossorigin="anonymous"></script>'
             "<script>"
             "const ta=document.getElementById('id_value');"
             "const pv=document.getElementById('md-preview');"

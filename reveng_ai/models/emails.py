@@ -1,8 +1,13 @@
 """Email template model for admin-editable transactional emails."""
 
+import re
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db import models
+
+
+_FORBIDDEN_TAGS = re.compile(r"\{%-?\s*(load|include|extends|debug)\b")
 
 
 class EmailTemplate(models.Model):
@@ -32,6 +37,18 @@ class EmailTemplate(models.Model):
     def __str__(self) -> str:
         return self.code
 
+    def clean(self) -> None:
+        """Prevent dangerous template tags in admin-editable fields.
+
+        :raises ValidationError: If ``subject`` or ``body`` contains forbidden template tags.
+        """
+        for field_name in ("subject", "body"):
+            value = getattr(self, field_name, "")
+            if _FORBIDDEN_TAGS.search(value):
+                raise ValidationError(
+                    {field_name: "Template tags 'load', 'include', 'extends', and 'debug' are not allowed."}
+                )
+
     def render(self, context: dict[str, Any]) -> tuple[str, str, str]:
         """Render the template with the given context.
 
@@ -44,5 +61,5 @@ class EmailTemplate(models.Model):
         ctx = Context(context)
         subject = Template(self.subject).render(ctx)
         body = Template(self.body).render(ctx)
-        html_body = mistune.create_markdown(escape=False)(body)
+        html_body = mistune.create_markdown(escape=True)(body)
         return subject, body, html_body

@@ -1,5 +1,6 @@
 """Background tasks related to registrations."""
 
+import logging
 from datetime import timedelta
 
 from huey import crontab
@@ -7,6 +8,9 @@ from huey.contrib.djhuey import db_periodic_task
 
 from reveng_ai.models import Registration
 from reveng_ai.services.email import send_registration_expired
+
+
+logger = logging.getLogger(__name__)
 
 
 @db_periodic_task(crontab(hour="*/2", minute="0"))
@@ -36,7 +40,7 @@ def expire_unconfirmed_registrations(hours: int = 24) -> int:
         try:
             send_registration_expired(registration, can_register_again=can_register_again)
         except Exception:
-            pass
+            logger.exception("Failed to send expiry email for registration %s", registration.pk)
         registration.delete()
 
     return len(expired)
