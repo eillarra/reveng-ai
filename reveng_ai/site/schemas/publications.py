@@ -94,7 +94,7 @@ class PublicationsCollectionSchema(BaseSchemaSerializer):
         itemlist_node: dict[str, Any] = {
             "@type": "ItemList",
             "@id": self._reverse("publication_list") + "#publication-list",
-            "name": "RevEng AI Publications",
+            "name": "RevEngAI Publications",
             "numberOfItems": len(items),
             "itemListElement": items,
         }

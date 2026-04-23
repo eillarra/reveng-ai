@@ -1,4 +1,4 @@
-"""Django admin configuration for RevEng AI Registration model."""
+"""Django admin configuration for RevEngAI Registration model."""
 
 from django import forms
 from django.contrib import admin

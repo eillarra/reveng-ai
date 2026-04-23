@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ page_title|default:"RevEng AI" }}</title>
+  <title>{{ page_title|default:"RevEngAI" }}</title>
   <link rel="icon" type="image/x-icon" href="{% static 'favicon.ico' %}">
   {% if schema_json %}
   <script type="application/ld+json">
@@ -18,7 +18,9 @@
 </head>
 <body>
   <header>
-    <h1><a href="{% url 'homepage' %}">RevEng AI</a></h1>
+    <a href="{% url 'homepage' %}" class="logo-reveng-ai">
+      <img src="{% static 'logos/reveng-ai.svg' %}" alt="RevEngAI">
+    </a>
     <nav>
       <a href="{% url 'homepage' %}">Home</a>
       <a href="{% url 'post_list' %}">Blog</a>

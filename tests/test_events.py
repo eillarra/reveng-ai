@@ -58,8 +58,8 @@ class TestEventModel:
     """Tests for the Event model."""
 
     def test_event_creation(self):
-        event = EventFactory.create(title="RevEng AI Kick-off")
-        assert event.title == "RevEng AI Kick-off"
+        event = EventFactory.create(title="RevEngAI Kick-off")
+        assert event.title == "RevEngAI Kick-off"
         assert event.type == Event.Type.KICKOFF
         assert event.uuid is not None
 

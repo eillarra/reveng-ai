@@ -1,4 +1,4 @@
-"""Custom user model for RevEng AI."""
+"""Custom user model for RevEngAI."""
 
 from django.contrib.auth.models import AbstractUser
 

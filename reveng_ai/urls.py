@@ -1,4 +1,4 @@
-"""Main URL configuration for RevEng AI project."""
+"""Main URL configuration for RevEngAI project."""
 
 from django.conf import settings
 from django.contrib import admin

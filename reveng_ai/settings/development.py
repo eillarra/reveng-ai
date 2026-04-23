@@ -1,4 +1,4 @@
-"""Development settings for RevEng AI."""
+"""Development settings for RevEngAI."""
 
 import os
 

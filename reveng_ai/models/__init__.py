@@ -1,4 +1,4 @@
-"""RevEng AI models."""
+"""RevEngAI models."""
 
 from .contents import Content, Post
 from .documents import Folder

@@ -13,7 +13,7 @@ class PostListView(WebView):
     """Public list of all published blog posts."""
 
     template_name = "posts/list.html"
-    page_title = "Blog — RevEng AI"
+    page_title = "Blog — RevEngAI"
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the post list page.
@@ -46,7 +46,7 @@ class PostDetailView(WebView):
         public_files = post.rel_files.filter(is_public=True)
         return self.render(
             request,
-            {"post": post, "public_files": public_files, "page_title": f"{post.title} — RevEng AI"},
+            {"post": post, "public_files": public_files, "page_title": f"{post.title} — RevEngAI"},
         )
 
     def get_page_title(self) -> str:
@@ -54,7 +54,7 @@ class PostDetailView(WebView):
 
         :returns: Generic blog page title.
         """
-        return "Blog — RevEng AI"
+        return "Blog — RevEngAI"
 
 
 class PostRedirectView(View):

@@ -1,4 +1,4 @@
-"""Site views for RevEng AI."""
+"""Site views for RevEngAI."""
 
 from .base import WebView
 from .events import EventDetailView, EventListView

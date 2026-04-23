@@ -15,14 +15,14 @@ class HomepageView(WebView):
     """Homepage view rendering content from the Content model."""
 
     template_name = "homepage.html"
-    page_title = "RevEng AI"
+    page_title = "RevEngAI"
     contents_startswith = "homepage."
     schema_class = HomepageSchema
 
     def get_page_title(self) -> str:
         """Use the project alternate name as the page title."""
         contents = self.get_contents()
-        return contents.get("reveng_ai", {}).get("alternateName", "RevEng AI")
+        return contents.get("reveng_ai", {}).get("alternateName", "RevEngAI")
 
     def get(self, request: HttpRequest) -> Any:
         """Display the homepage with the next upcoming event."""

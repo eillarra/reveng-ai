@@ -1,1 +1,1 @@
-"""RevEng AI management commands."""
+"""RevEngAI management commands."""

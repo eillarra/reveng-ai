@@ -1,1 +1,1 @@
-"""RevEng AI Django application."""
+"""RevEngAI Django application."""

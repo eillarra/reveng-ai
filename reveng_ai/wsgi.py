@@ -1,4 +1,4 @@
-"""WSGI config for the RevEng AI project."""
+"""WSGI config for the RevEngAI project."""
 
 import os
 

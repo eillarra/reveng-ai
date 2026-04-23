@@ -1,4 +1,4 @@
-"""Settings loader for RevEng AI."""
+"""Settings loader for RevEngAI."""
 
 import os
 

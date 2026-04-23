@@ -29,7 +29,7 @@ class Migration(migrations.Migration):
                 ('venue', models.CharField(blank=True, default='', help_text='Journal or conference name', max_length=250)),
                 ('abstract', models.TextField(blank=True, default='')),
                 ('url', models.URLField(blank=True, default='', help_text='Full-text URL when no DOI is available')),
-                ('is_own', models.BooleanField(default=False, help_text='True if authored by a RevEng AI team member')),
+                ('is_own', models.BooleanField(default=False, help_text='True if authored by a RevEngAI team member')),
             ],
             options={
                 'verbose_name': 'publication',

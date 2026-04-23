@@ -1,4 +1,4 @@
-"""Django admin configuration for RevEng AI."""
+"""Django admin configuration for RevEngAI."""
 
 from django.contrib import admin
 
@@ -12,8 +12,8 @@ from .publications import PublicationAdmin
 from .users import UserAdmin
 
 
-admin.site.site_header = "RevEng AI"
-admin.site.site_title = "RevEng AI admin"
+admin.site.site_header = "RevEngAI"
+admin.site.site_title = "RevEngAI admin"
 admin.site.index_title = "Administration"
 
 

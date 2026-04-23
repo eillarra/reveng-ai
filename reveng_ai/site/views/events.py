@@ -17,7 +17,7 @@ class EventListView(WebView):
     """List of upcoming and past events."""
 
     template_name = "events/list.html"
-    page_title = "Events — RevEng AI"
+    page_title = "Events — RevEngAI"
     schema_class = EventsCollectionSchema
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -61,4 +61,4 @@ class EventDetailView(WebView):
         )
 
     def get_page_title(self) -> str:
-        return "Event — RevEng AI"
+        return "Event — RevEngAI"

@@ -13,7 +13,7 @@
 }
 
 body {
-  max-width: 720px;
+  max-width: 800px;
   margin: 0 auto;
   padding: 2rem 1rem;
   font-family: Hack, monospace;
@@ -35,6 +35,17 @@ header h1 a {
 
 nav a {
   margin-right: 1rem;
+}
+
+header .logo-reveng-ai {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+}
+
+header .logo-reveng-ai img {
+  height: 50px;
+  width: auto;
+  margin-left: -3px;
 }
 
 /* Alerts */

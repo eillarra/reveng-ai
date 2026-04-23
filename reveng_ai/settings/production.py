@@ -1,4 +1,4 @@
-"""Production settings for RevEng AI."""
+"""Production settings for RevEngAI."""
 
 import logging
 import os
@@ -97,9 +97,9 @@ HUEY = {
 }
 
 # Email via UGent SMTP relay
-DEFAULT_FROM_EMAIL = "RevEng AI <no-reply@ugent.be>"
+DEFAULT_FROM_EMAIL = "RevEngAI <no-reply@ugent.be>"
 SERVER_EMAIL = "no-reply@ugent.be"
-EMAIL_SUBJECT_PREFIX = "[RevEng AI] "
+EMAIL_SUBJECT_PREFIX = "[RevEngAI] "
 EMAIL_HOST = "smtprelay.ugent.be"
 EMAIL_PORT = 25
 

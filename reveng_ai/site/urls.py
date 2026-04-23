@@ -1,4 +1,4 @@
-"""URL configuration for RevEng AI site."""
+"""URL configuration for RevEngAI site."""
 
 from django.contrib.sitemaps import views as sitemap_views
 from django.urls import path

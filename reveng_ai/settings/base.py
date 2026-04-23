@@ -1,4 +1,4 @@
-"""Django base settings for RevEng AI."""
+"""Django base settings for RevEngAI."""
 
 import os
 from pathlib import Path

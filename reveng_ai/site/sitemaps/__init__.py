@@ -1,4 +1,4 @@
-"""RevEng AI sitemap package."""
+"""RevEngAI sitemap package."""
 
 from .events import EventsSitemap
 from .pages import PagesSitemap

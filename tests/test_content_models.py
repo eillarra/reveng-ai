@@ -14,8 +14,8 @@ class TestVideoModel:
     """Tests for the Video model."""
 
     def test_str_returns_title(self):
-        video = VideoFactory.create(title="Intro to RevEng AI")
-        assert str(video) == "Intro to RevEng AI"
+        video = VideoFactory.create(title="Intro to RevEngAI")
+        assert str(video) == "Intro to RevEngAI"
 
     def test_default_is_public(self):
         video = VideoFactory.create()

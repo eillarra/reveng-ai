@@ -24,7 +24,7 @@ You can use this link to update your details or cancel your registration at any 
 *Or copy this URL: {{ manage_url }}*
 
 Best regards,
-The RevEng AI team
+The RevEngAI team
 """
 
 EXPIRED_BODY = """\
@@ -38,7 +38,7 @@ not confirmed within the required time.
 [Register again]({{ registration_url }})
 
 {% endif %}Best regards,
-The RevEng AI team
+The RevEngAI team
 """
 
 
@@ -47,12 +47,12 @@ def seed_templates(apps, schema_editor):
     EmailTemplate = apps.get_model("reveng_ai", "EmailTemplate")
     EmailTemplate.objects.create(
         code="registration.confirmation",
-        subject="Registration confirmation — RevEng AI",
+        subject="Registration confirmation — RevEngAI",
         body=CONFIRMATION_BODY,
     )
     EmailTemplate.objects.create(
         code="registration.expired",
-        subject="Registration expired — RevEng AI",
+        subject="Registration expired — RevEngAI",
         body=EXPIRED_BODY,
     )
 

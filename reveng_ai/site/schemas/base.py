@@ -29,14 +29,14 @@ class BaseSchemaSerializer:
         return self.request.build_absolute_uri(reverse(name, args=args, kwargs=kwargs))
 
     def get_organization_stub(self) -> dict[str, str]:
-        """Get a minimal @id-only reference to the RevEng AI organization.
+        """Get a minimal @id-only reference to the RevEngAI organization.
 
         :returns: Schema.org node with only @id.
         """
         return {"@id": self._absolute_url("/#organization")}
 
     def get_organization_node(self, project_info: dict[str, str] | None = None) -> dict[str, Any]:
-        """Get the RevEng AI organization/project schema node.
+        """Get the RevEngAI organization/project schema node.
 
         :param project_info: Optional dict with project metadata (name, alternateName, summary, description).
         :returns: Schema.org node with dual Organization + ResearchProject type.
@@ -45,7 +45,7 @@ class BaseSchemaSerializer:
         node: dict[str, Any] = {
             "@type": ["ResearchOrganization", "ResearchProject"],
             "@id": self._absolute_url("/#organization"),
-            "name": info.get("name", "RevEng AI"),
+            "name": info.get("name", "RevEngAI"),
             "url": self._absolute_url("/"),
             "funder": {
                 "@type": "Organization",

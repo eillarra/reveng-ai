@@ -22,7 +22,7 @@ class WebView(View):
     """
 
     template_name: str = ""
-    page_title: str = "RevEng AI"
+    page_title: str = "RevEngAI"
     contents_startswith: str = ""
     schema_class: type[BaseSchemaSerializer] | None = None
 

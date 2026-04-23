@@ -1,1 +1,1 @@
-"""RevEng AI JSON-LD schema package."""
+"""RevEngAI JSON-LD schema package."""

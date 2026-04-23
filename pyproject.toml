@@ -1,7 +1,7 @@
 [project]
 name = "reveng-ai"
 version = "0.1.0"
-description = "RevEng AI"
+description = "RevEngAI"
 authors = [
   {name = "Eneko Illarramendi", email = "eneko@illarra.com"}
 ]

@@ -1,4 +1,4 @@
-"""Test settings for RevEng AI project."""
+"""Test settings for RevEngAI project."""
 
 from .base import *  # noqa: F401, F403
 

@@ -27,7 +27,7 @@ class RegistrationCreateView(WebView):
     """
 
     template_name = "registration/form.html"
-    page_title = "Registration — RevEng AI"
+    page_title = "Registration — RevEngAI"
     contents_startswith = "registration."
 
     def get_event(self, uuid: Any) -> Event:
@@ -87,7 +87,7 @@ class RegistrationSuccessView(WebView):
     """Confirmation page shown after successful registration."""
 
     template_name = "registration/success.html"
-    page_title = "Registration Sent — RevEng AI"
+    page_title = "Registration Sent — RevEngAI"
     contents_startswith = "registration."
 
     def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
@@ -122,7 +122,7 @@ class RegistrationManageView(WebView):
     """View for managing a registration via its unique link."""
 
     template_name = "registration/manage.html"
-    page_title = "Manage Registration — RevEng AI"
+    page_title = "Manage Registration — RevEngAI"
     contents_startswith = "registration."
 
     def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
@@ -170,7 +170,7 @@ class RegistrationDeletedView(WebView):
     """Static page confirming a registration has been deleted."""
 
     template_name = "registration/deleted.html"
-    page_title = "Registration Deleted — RevEng AI"
+    page_title = "Registration Deleted — RevEngAI"
     contents_startswith = "registration."
 
     def get(self, request: HttpRequest) -> HttpResponse:

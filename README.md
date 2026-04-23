@@ -1,10 +1,10 @@
-# RevEng AI
+# RevEngAI
 
 [![github-tests-badge]][github-tests]
 [![codecov-badge]][codecov]
 [![license-badge]](LICENSE)
 
-The RevEng AI website uses [Django][django].
+The RevEngAI website uses [Django][django].
 
 ## Setup
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Django management script for RevEng AI."""
+"""Django management script for RevEngAI."""
 
 import os
 import sys

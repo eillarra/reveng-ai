@@ -1,4 +1,4 @@
-"""Event models for RevEng AI."""
+"""Event models for RevEngAI."""
 
 import secrets
 import string
@@ -89,9 +89,9 @@ class Place(BaseModel):
 
 
 class Event(BaseModel):
-    """An event that RevEng AI organizes or participates in.
+    """An event that RevEngAI organizes or participates in.
 
-    Any event type can be either organized by RevEng AI or external.
+    Any event type can be either organized by RevEngAI or external.
     External events are identified by having an ``external_url`` set.
     Organized events have a Place, optional fees, and accept registrations.
 
@@ -102,7 +102,7 @@ class Event(BaseModel):
     """
 
     class Type(models.TextChoices):
-        """Types of events RevEng AI is involved in."""
+        """Types of events RevEngAI is involved in."""
 
         KICKOFF = "kickoff", "Kick-off"
         DEMONSTRATION = "demonstration", "Demonstration"
@@ -152,7 +152,7 @@ class Event(BaseModel):
 
     @property
     def is_external(self) -> bool:
-        """Whether this is an external event (not organized by RevEng AI).
+        """Whether this is an external event (not organized by RevEngAI).
 
         :returns: True if the event has an external URL.
         """

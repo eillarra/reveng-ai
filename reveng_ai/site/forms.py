@@ -1,4 +1,4 @@
-"""Registration form for RevEng AI."""
+"""Registration form for RevEngAI."""
 
 from django import forms
 from django.core import signing

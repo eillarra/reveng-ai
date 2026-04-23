@@ -1,4 +1,4 @@
-"""Shared fixtures for RevEng AI tests."""
+"""Shared fixtures for RevEngAI tests."""
 
 import pytest
 

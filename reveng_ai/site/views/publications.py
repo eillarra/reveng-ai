@@ -11,7 +11,7 @@ class PublicationListView(WebView):
     """Public list of all publications, grouped by own vs. external."""
 
     template_name = "publications/list.html"
-    page_title = "Publications — RevEng AI"
+    page_title = "Publications — RevEngAI"
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the publications list page.

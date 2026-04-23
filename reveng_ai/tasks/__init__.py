@@ -1,4 +1,4 @@
-"""Background tasks for RevEng AI using Huey.
+"""Background tasks for RevEngAI using Huey.
 
 To run the Huey consumer in development:
     ./run python manage.py run_huey

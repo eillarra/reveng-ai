@@ -1,4 +1,4 @@
-"""Email service for RevEng AI."""
+"""Email service for RevEngAI."""
 
 from django.conf import settings
 from django.core.mail import send_mail

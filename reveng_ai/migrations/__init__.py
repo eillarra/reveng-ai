@@ -1,1 +1,1 @@
-"""RevEng AI migrations."""
+"""RevEngAI migrations."""

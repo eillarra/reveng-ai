@@ -1,4 +1,4 @@
-"""S3 storage backend for RevEng AI."""
+"""S3 storage backend for RevEngAI."""
 
 import os
 

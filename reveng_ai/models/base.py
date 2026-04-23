@@ -1,4 +1,4 @@
-"""Base models for RevEng AI application."""
+"""Base models for RevEngAI application."""
 
 import uuid
 

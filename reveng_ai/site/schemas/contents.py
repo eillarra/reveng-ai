@@ -92,7 +92,7 @@ class PostsCollectionSchema(BaseSchemaSerializer):
         itemlist_node: dict[str, Any] = {
             "@type": "ItemList",
             "@id": self._reverse("post_list") + "#post-list",
-            "name": "RevEng AI Blog",
+            "name": "RevEngAI Blog",
             "numberOfItems": len(items),
             "itemListElement": items,
         }

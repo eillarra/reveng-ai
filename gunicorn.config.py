@@ -1,4 +1,4 @@
-"""Gunicorn configuration for RevEng AI."""
+"""Gunicorn configuration for RevEngAI."""
 
 import os
 

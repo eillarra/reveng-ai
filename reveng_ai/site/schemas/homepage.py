@@ -21,7 +21,7 @@ class HomepageSchema(BaseSchemaSerializer):
             "@type": "WebSite",
             "@id": self._absolute_url("/"),
             "url": self._absolute_url("/"),
-            "name": project_info.get("alternateName", "RevEng AI"),
+            "name": project_info.get("alternateName", "RevEngAI"),
             "mainEntity": {"@id": organization_node["@id"]},
             "hasPart": [
                 {

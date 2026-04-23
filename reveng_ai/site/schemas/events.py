@@ -89,7 +89,7 @@ class EventsCollectionSchema(BaseSchemaSerializer):
         itemlist_node: dict[str, Any] = {
             "@type": "ItemList",
             "@id": self._reverse("event_list") + "#event-list",
-            "name": "RevEng AI events",
+            "name": "RevEngAI events",
             "numberOfItems": len(all_items),
             "itemListElement": all_items,
         }

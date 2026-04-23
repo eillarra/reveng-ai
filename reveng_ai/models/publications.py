@@ -9,7 +9,7 @@ from .rel.files import FilesMixin
 
 
 class Publication(CommentsMixin, FilesMixin, BaseModel):
-    """An academic or technical publication — either by the RevEng AI team or external.
+    """An academic or technical publication — either by the RevEngAI team or external.
 
     Own publications (``is_own=True``) are papers or reports authored by team members.
     External publications are tracked for reference; setting ``doi`` enables future
@@ -33,7 +33,7 @@ class Publication(CommentsMixin, FilesMixin, BaseModel):
     venue = models.CharField(max_length=250, blank=True, default="", help_text="Journal or conference name")
     abstract = models.TextField(blank=True, default="")
     url = models.URLField(blank=True, default="", help_text="Full-text URL when no DOI is available")
-    is_own = models.BooleanField(default=False, help_text="True if authored by a RevEng AI team member")
+    is_own = models.BooleanField(default=False, help_text="True if authored by a RevEngAI team member")
 
     class Meta:
         ordering = ["-year", "title"]
