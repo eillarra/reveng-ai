@@ -1,13 +1,13 @@
 """Template filters for Markdown rendering."""
 
-import mistune
 from django import template
 from django.utils.safestring import mark_safe
+from markdown_it import MarkdownIt
 
 
 register = template.Library()
 
-_markdown = mistune.create_markdown(escape=True)
+_markdown = MarkdownIt()
 
 
 @register.filter(name="markdown")
@@ -19,4 +19,4 @@ def render_markdown(value: str) -> str:
     """
     if not value:
         return ""
-    return mark_safe(_markdown(value))
+    return mark_safe(_markdown.render(value))

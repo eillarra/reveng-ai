@@ -55,11 +55,11 @@ class EmailTemplate(models.Model):
         :param context: A dictionary of template context variables.
         :returns: Tuple of (subject, plain_text_body, html_body).
         """
-        import mistune
         from django.template import Context, Template
+        from markdown_it import MarkdownIt
 
         ctx = Context(context)
         subject = Template(self.subject).render(ctx)
         body = Template(self.body).render(ctx)
-        html_body = mistune.create_markdown(escape=True)(body)
+        html_body = MarkdownIt().render(body)
         return subject, body, html_body

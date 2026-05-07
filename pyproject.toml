@@ -14,7 +14,7 @@ dependencies = [
   "gunicorn",
   "huey",
   "ical",
-  "mistune",
+  "markdown-it-py",
   "mysqlclient",
   "openpyxl",
   "pydantic",
