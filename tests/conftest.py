@@ -36,7 +36,7 @@ __all__ = [
 
 @pytest.fixture
 def email_templates(db):
-    """Seed the two transactional email templates required by the email service."""
+    """Seed transactional email templates required by the email service."""
     EmailTemplateFactory.create(
         code="registration.confirmation",
         subject="Registration confirmation",
@@ -47,5 +47,13 @@ def email_templates(db):
         subject="Registration expired",
         body=(
             "Your registration expired.{% if can_register_again %} [Register again]({{ registration_url }}){% endif %}"
+        ),
+    )
+    EmailTemplateFactory.create(
+        code="registration.documents_available",
+        subject="New event documents available",
+        body=(
+            "Dear {{ registration.name }}, [View event documents]({{ event_documents_url }}). "
+            "You can also [manage registration]({{ manage_url }})."
         ),
     )

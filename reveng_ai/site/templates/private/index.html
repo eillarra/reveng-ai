@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <h2>Private Area</h2>
+  <p>You are signed in as {{ request.user.email|default:request.user.username }}.</p>
+  <p>
+    Browse private resources shared with your account.
+  </p>
+
+  <h3>Documents</h3>
+  {% if document_entries %}
+  <ul>
+    {% for entry in document_entries %}
+    <li><a href="{{ entry.url }}">{{ entry.name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">No document folders are available for your account yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

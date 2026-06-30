@@ -31,3 +31,15 @@ AWS_STORAGE_BUCKET_NAME = os.environ.get("S3_BUCKET_NAME")
 AWS_S3_REGION_NAME = os.environ.get("S3_REGION_NAME", "eu-west-1")
 AWS_QUERYSTRING_AUTH = False
 AWS_IS_GZIPPED = True
+
+# When developing against a production-like database, allow reading media from S3
+# so file metadata and previews work without local copies.
+USE_S3_MEDIA = os.environ.get("DEV_USE_S3_MEDIA", "").lower() in {"1", "true", "yes"} or all(
+    [AWS_S3_ENDPOINT_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_STORAGE_BUCKET_NAME]
+)
+
+if USE_S3_MEDIA:
+    STORAGES = {
+        "default": {"BACKEND": "reveng_ai.services.s3.S3Storage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }

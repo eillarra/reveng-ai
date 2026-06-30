@@ -3,10 +3,20 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 
 from reveng_ai.models.rel.files import File, get_upload_path
-from tests import CommentFactory, FolderFactory, PostFactory, PublicationFactory, UserFactory, VideoFactory
+from tests import (
+    CommentFactory,
+    FolderFactory,
+    PostFactory,
+    PublicationFactory,
+    RegistrationFactory,
+    SessionFactory,
+    UserFactory,
+    VideoFactory,
+)
 
 
 @pytest.mark.django_db
@@ -156,15 +166,14 @@ class TestFileModel:
 
     # --- get_upload_path ---
 
-    def test_upload_path_uses_public_prefix_for_public_files(self):
+    def test_upload_path_is_independent_of_visibility(self):
         instance = self._make_file_instance(is_public=True)
         path = get_upload_path(instance, "report.pdf")
-        assert path.startswith("public/")
+        assert path.startswith(f"{instance.content_type_id}/{instance.object_id}/")
 
-    def test_upload_path_uses_private_prefix_for_private_files(self):
-        instance = self._make_file_instance(is_public=False)
-        path = get_upload_path(instance, "report.pdf")
-        assert path.startswith("private/")
+        private_instance = self._make_file_instance(is_public=False)
+        private_path = get_upload_path(private_instance, "report.pdf")
+        assert private_path.startswith(f"{private_instance.content_type_id}/{private_instance.object_id}/")
 
     def test_upload_path_falls_back_to_file_for_non_ascii_name(self):
         instance = self._make_file_instance()
@@ -193,8 +202,15 @@ class TestFileModel:
     def test_str_falls_back_to_filename_when_no_label(self):
         instance = self._make_file_instance()
         instance.label = ""
-        instance.file.name = "private/1/1/report.pdf"
-        assert str(instance) == "private/1/1/report.pdf"
+        instance.file.name = "1/1/report.pdf"
+        assert str(instance) == "1/1/report.pdf"
+
+    def test_url_uses_media_proxy_path(self):
+        pub = PublicationFactory.create()
+        ct = ContentType.objects.get_for_model(pub)
+        file_obj = File.objects.create(content_type=ct, object_id=pub.pk, file="1/1/report.pdf")
+
+        assert file_obj.url == "/files/1/1/report.pdf"
 
     # --- is_accessible_by_user ---
 
@@ -208,15 +224,115 @@ class TestFileModel:
         anon = MagicMock(is_authenticated=False, is_staff=False)
         assert instance.is_accessible_by_user(anon) is False
 
-    def test_private_file_is_accessible_by_staff(self):
+    def test_private_file_is_not_accessible_by_staff_without_group(self):
         instance = self._make_file_instance(is_public=False)
         staff = MagicMock(is_authenticated=True, is_staff=True)
-        assert instance.is_accessible_by_user(staff) is True
+        assert instance.is_accessible_by_user(staff) is False
 
     def test_private_file_is_not_accessible_by_authenticated_non_staff(self):
         instance = self._make_file_instance(is_public=False)
         user = MagicMock(is_authenticated=True, is_staff=False)
         assert instance.is_accessible_by_user(user) is False
+
+    def test_private_file_with_allowed_group_is_accessible_to_group_member(self):
+        pub = PublicationFactory.create()
+        ct = ContentType.objects.get_for_model(pub)
+        file_obj = File.objects.create(content_type=ct, object_id=pub.pk, file="private/1/1/group.pdf")
+        support_group = Group.objects.create(name="Support Group")
+        file_obj.allowed_groups.add(support_group)
+
+        user = UserFactory.create()
+        user.groups.add(support_group)
+
+        assert file_obj.is_accessible_by_user(user) is True
+
+    def test_private_file_with_allowed_group_blocks_non_member(self):
+        pub = PublicationFactory.create()
+        ct = ContentType.objects.get_for_model(pub)
+        file_obj = File.objects.create(content_type=ct, object_id=pub.pk, file="private/1/1/group.pdf")
+        support_group = Group.objects.create(name="Support Group")
+        file_obj.allowed_groups.add(support_group)
+
+        user = UserFactory.create()
+
+        assert file_obj.is_accessible_by_user(user) is False
+
+    def test_private_file_inherits_folder_groups_when_file_has_no_groups(self):
+        folder = FolderFactory.create(is_public=False)
+        support_group = Group.objects.create(name="Support Group")
+        folder.allowed_groups.add(support_group)
+
+        ct = ContentType.objects.get_for_model(folder)
+        file_obj = File.objects.create(content_type=ct, object_id=folder.pk, file="private/1/1/inherited.pdf")
+
+        user = UserFactory.create()
+        user.groups.add(support_group)
+
+        assert file_obj.is_accessible_by_user(user) is True
+
+    def test_file_groups_override_folder_groups_when_present(self):
+        folder = FolderFactory.create(is_public=False)
+        folder_group = Group.objects.create(name="Folder Group")
+        file_group = Group.objects.create(name="File Group")
+        folder.allowed_groups.add(folder_group)
+
+        ct = ContentType.objects.get_for_model(folder)
+        file_obj = File.objects.create(content_type=ct, object_id=folder.pk, file="private/1/1/override.pdf")
+        file_obj.allowed_groups.add(file_group)
+
+        folder_member = UserFactory.create()
+        folder_member.groups.add(folder_group)
+        file_member = UserFactory.create()
+        file_member.groups.add(file_group)
+
+        assert file_obj.is_accessible_by_user(folder_member) is False
+        assert file_obj.is_accessible_by_user(file_member) is True
+
+    def test_private_session_file_is_accessible_to_confirmed_session_participant(self):
+        session = SessionFactory.create()
+        ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
+
+        user = UserFactory.create(email="participant@example.com")
+        RegistrationFactory.create(
+            event=session.event, email=user.email, is_confirmed=True, has_spot=True
+        ).sessions.add(session)
+
+        assert file_obj.is_accessible_by_user(user) is True
+
+    def test_private_session_file_blocks_non_participant(self):
+        session = SessionFactory.create()
+        ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
+
+        user = UserFactory.create(email="outsider@example.com")
+
+        assert file_obj.is_accessible_by_user(user) is False
+
+    def test_private_session_file_allows_participant_even_with_file_group_override(self):
+        session = SessionFactory.create()
+        ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
+        support_group = Group.objects.create(name="Support Group")
+        file_obj.allowed_groups.add(support_group)
+
+        user = UserFactory.create(email="participant@example.com")
+        RegistrationFactory.create(
+            event=session.event, email=user.email, is_confirmed=True, has_spot=True
+        ).sessions.add(session)
+
+        assert file_obj.is_accessible_by_user(user) is True
+
+    def test_private_session_file_is_accessible_to_project_support_group_without_registration(self):
+        session = SessionFactory.create()
+        ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
+
+        support_group = Group.objects.create(name="Project Support Group")
+        user = UserFactory.create(email="support@example.com")
+        user.groups.add(support_group)
+
+        assert file_obj.is_accessible_by_user(user) is True
 
     # --- post_delete signal ---
 

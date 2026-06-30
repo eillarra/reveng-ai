@@ -10,7 +10,7 @@ class FileInline(GenericStackedInline):
 
     model = File
     extra = 0
-    fields = ("file", "label", "file_type", "position", "is_public")
+    fields = ("file", "label", "position", "is_public", "allowed_groups")
 
 
 class RelatedVideoInline(GenericStackedInline):

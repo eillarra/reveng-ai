@@ -37,7 +37,7 @@
     <h3>Attachments</h3>
     <ul>
       {% for f in public_files %}
-      <li><a href="{{ f.file.url }}">{{ f.label|default:f.file.name }}</a></li>
+      <li><a href="{{ f.url }}">{{ f.label|default:f.file.name }}</a></li>
       {% endfor %}
     </ul>
   </section>

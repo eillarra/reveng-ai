@@ -32,6 +32,17 @@
   {% if session.program %}
   {{ session.program|markdown }}
   {% endif %}
+  {% if session.visible_files %}
+  <p class="text-muted">Files</p>
+  <ul>
+    {% for file in session.visible_files %}
+    <li>
+      <a href="{{ file.programme_url }}" target="_blank" rel="noopener noreferrer">{{ file.display_name }}</a>
+      {% if file.is_public %}<span class="badge-public">Public</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </div>
 {% endfor %}
 {% endif %}

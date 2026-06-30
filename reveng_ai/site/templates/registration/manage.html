@@ -8,6 +8,7 @@
 <p>
   <strong>{{ registration.event.title }}</strong> ·
   {{ registration.event.start_date|date:"N j, Y" }} ·
+  <a href="{{ registration.event.get_absolute_url }}?rt={{ event_access_token }}">View programme</a> ·
   <a href="{% url 'registration_calendar' uuid=registration.uuid %}">Add to calendar</a>
 </p>
 {% endif %}

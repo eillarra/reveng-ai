@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <p class="private-breadcrumbs">
+    <a href="{% url 'private_area' %}">Private area</a> / <a href="{% url 'private_area' %}">Documents</a> / <a href="{% url 'private_events' %}">Events</a> / {{ event.folder_name }}
+  </p>
+  <h2>{{ event.folder_name }}</h2>
+
+  {% if session_file_groups %}
+  <table class="file-table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th class="file-col-modified">Modified</th>
+        <th class="file-col-size">Size</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for group in session_file_groups %}
+      {% if not forloop.first %}
+      <tr class="session-separator-row">
+        <td colspan="3"></td>
+      </tr>
+      {% endif %}
+      <tr class="session-label-row">
+        <td colspan="3" class="text-muted"><small>{{ group.session.title }}</small></td>
+      </tr>
+      {% for file in group.files %}
+      <tr class="session-file-row">
+        <td>
+          <a href="{{ file.url }}" target="_blank" rel="noopener noreferrer" class="file-name-link">{{ file.display_name }}</a>
+          {% if file.is_public %}
+          <span class="badge-public">Public</span>
+          {% endif %}
+        </td>
+        <td class="text-muted file-col-modified">{{ file.updated_at|date:"Y-m-d H:i" }}</td>
+        <td class="text-muted file-col-size">{{ file.display_size }}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">No event files are available for your account yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

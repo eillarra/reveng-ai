@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <p class="private-breadcrumbs">
+    <a href="{% url 'private_area' %}">Private area</a> / <a href="{% url 'private_area' %}">Documents</a>
+    {% for item in breadcrumbs %}
+    / {% if forloop.last %}{{ item.name }}{% else %}<a href="{% url 'private_folder' uuid=item.uuid %}">{{ item.name }}</a>{% endif %}
+    {% endfor %}
+  </p>
+  <h2>{{ folder.name }}</h2>
+  {% if folder.description %}
+  <p>{{ folder.description }}</p>
+  {% endif %}
+
+  {% if subfolders or files %}
+  <table class="file-table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th class="file-col-modified">Modified</th>
+        <th class="file-col-size">Size</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for subfolder in subfolders %}
+      <tr>
+        <td><a href="{% url 'private_folder' uuid=subfolder.uuid %}">📁 {{ subfolder.name }}</a></td>
+        <td class="text-muted file-col-modified">{{ subfolder.updated_at|date:"Y-m-d H:i" }}</td>
+        <td class="text-muted file-col-size">-</td>
+      </tr>
+      {% endfor %}
+      {% for file in files %}
+      <tr>
+        <td>
+          <a href="{{ file.url }}" target="_blank" rel="noopener noreferrer" class="file-name-link">{{ file.display_name }}</a>
+          {% if file.is_public %}
+          <span class="badge-public">Public</span>
+          {% endif %}
+        </td>
+        <td class="text-muted file-col-modified">{{ file.updated_at|date:"Y-m-d H:i" }}</td>
+        <td class="text-muted file-col-size">{{ file.display_size }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">No files or subfolders available in this folder.</p>
+  {% endif %}
+</section>
+{% endblock %}

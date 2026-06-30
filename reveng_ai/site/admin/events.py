@@ -2,14 +2,18 @@
 
 from django import forms
 from django.contrib import admin, messages
-from django.db.models import QuerySet
+from django.contrib.contenttypes.models import ContentType
+from django.db.models import Count, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.safestring import mark_safe
 
-from reveng_ai.models import Event, FeeConfig, Place, Session
+from reveng_ai.models import Event, FeeConfig, File, Place, Session
+from reveng_ai.services.email import send_registration_documents_available
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
+
+from .inlines import FileInline
 
 
 @admin.register(Place)
@@ -34,6 +38,22 @@ class SessionInline(admin.StackedInline):
     extra = 0
     fields = ("title", "start_at", "end_at", "visibility", "invite_code", "program")
     readonly_fields = ("invite_code",)
+    show_change_link = True
+
+
+@admin.register(Session)
+class SessionAdmin(admin.ModelAdmin):
+    """Admin interface for Session entries, including session-specific files."""
+
+    inlines = [FileInline]
+    list_display = ("title", "event", "start_at", "end_at", "visibility")
+    list_filter = ("visibility", "event")
+    search_fields = ("title", "event__title")
+    readonly_fields = ("uuid", "invite_code", "created_at", "updated_at")
+    fieldsets = (
+        (None, {"fields": ("event", "title", "program", "start_at", "end_at", "visibility", "invite_code")}),
+        ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
+    )
 
 
 class EventForm(forms.ModelForm):
@@ -101,9 +121,21 @@ class EventAdmin(admin.ModelAdmin):
     list_display = ("title", "type", "start_date", "end_date", "is_open", "registration_summary", "location_display")
     list_filter = ("type", "is_open")
     search_fields = ("title",)
-    readonly_fields = ("uuid", "created_at", "updated_at", "registration_stats", "export_links")
+    readonly_fields = (
+        "uuid",
+        "created_at",
+        "updated_at",
+        "registration_stats",
+        "export_links",
+        "session_files_overview",
+    )
     date_hierarchy = "start_date"
-    actions = ["export_registrations_action", "export_sessions_action", "export_full_action"]
+    actions = [
+        "notify_documents_available_action",
+        "export_registrations_action",
+        "export_sessions_action",
+        "export_full_action",
+    ]
     fieldsets = (
         (None, {"fields": ("type", "title", "summary", "description")}),
         ("Schedule", {"fields": ("start_date", "end_date")}),
@@ -123,6 +155,13 @@ class EventAdmin(admin.ModelAdmin):
             {
                 "fields": ("registration_stats", "export_links"),
                 "description": "Registration overview and downloadable reports.",
+            },
+        ),
+        (
+            "Session Files",
+            {
+                "fields": ("session_files_overview",),
+                "description": "Quick links to each session with its current file count.",
             },
         ),
         ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
@@ -195,6 +234,40 @@ class EventAdmin(admin.ModelAdmin):
         ]
         return mark_safe("&nbsp;&nbsp;|&nbsp;&nbsp;".join(links))
 
+    @admin.display(description="Session files")
+    def session_files_overview(self, obj: Event) -> str:
+        """Show per-session file counts with links to session admin pages.
+
+        :param obj: The event instance.
+        :returns: HTML list of sessions and file counts.
+        """
+        if not obj.pk:
+            return "Save the event first."
+
+        sessions = list(obj.sessions.all())
+        if not sessions:
+            return "No sessions yet."
+
+        content_type = ContentType.objects.get_for_model(Session)
+        file_counts: dict[int, int] = {session.pk: 0 for session in sessions}
+        rows = (
+            File.objects.filter(content_type=content_type, object_id__in=[session.pk for session in sessions])
+            .values("object_id")
+            .order_by()
+            .annotate(total=Count("id"))
+        )
+        for row in rows:
+            file_counts[row["object_id"]] = row["total"]
+
+        links = []
+        for session in sessions:
+            url = reverse("admin:reveng_ai_session_change", args=[session.pk])
+            count = file_counts.get(session.pk, 0)
+            label = f"{session.title} ({count} file{'s' if count != 1 else ''})"
+            links.append(f'<a href="{url}">{label}</a>')
+
+        return mark_safe("<br>".join(links))
+
     def _export_action(
         self, request: HttpRequest, queryset: QuerySet[Event], report_class: type
     ) -> HttpResponse | None:
@@ -219,6 +292,26 @@ class EventAdmin(admin.ModelAdmin):
             return None
 
         return report_class(event).to_response()
+
+    @admin.action(description="Notify participants: documents available")
+    def notify_documents_available_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> None:
+        """Send a documents-available email to confirmed participants.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        """
+        total_sent = 0
+        for event in queryset.prefetch_related("registrations"):
+            recipients = event.registrations.filter(is_confirmed=True, has_spot=True)
+            for registration in recipients:
+                send_registration_documents_available(registration, request)
+                total_sent += 1
+
+        if total_sent == 0:
+            self.message_user(request, "No confirmed participants to notify.", messages.WARNING)
+            return
+
+        self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
 
     @admin.action(description="Export registrations (Excel)")
     def export_registrations_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:

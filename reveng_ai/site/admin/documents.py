@@ -1,10 +1,18 @@
 """Django admin configuration for the Folder model."""
 
 from django.contrib import admin
+from django.contrib.contenttypes.admin import GenericStackedInline
 
-from reveng_ai.models import Folder
+from reveng_ai.models import File, Folder
 
-from .inlines import FileInline
+
+class FolderFileInline(GenericStackedInline):
+    """Folder-specific file inline with reduced metadata fields."""
+
+    model = File
+    extra = 0
+    ordering = ("label", "file")
+    fields = ("file", "label", "is_public", "allowed_groups")
 
 
 class SubfolderInline(admin.TabularInline):
@@ -13,7 +21,7 @@ class SubfolderInline(admin.TabularInline):
     model = Folder
     fk_name = "parent"
     extra = 0
-    fields = ("name", "is_public")
+    fields = ("name", "is_public", "allowed_groups")
     show_change_link = True
 
 
@@ -21,12 +29,12 @@ class SubfolderInline(admin.TabularInline):
 class FolderAdmin(admin.ModelAdmin):
     """Admin interface for document Folder entries."""
 
-    inlines = [SubfolderInline, FileInline]
+    inlines = [SubfolderInline, FolderFileInline]
     list_display = ("name", "parent", "is_public")
-    list_filter = ("is_public",)
+    list_filter = ("is_public", "allowed_groups")
     search_fields = ("name",)
     readonly_fields = ("uuid", "created_at", "updated_at")
     fieldsets = (
-        (None, {"fields": ("name", "parent", "description", "is_public")}),
+        (None, {"fields": ("name", "parent", "description", "is_public", "allowed_groups")}),
         ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
     )

@@ -59,8 +59,8 @@ class Registration(BaseModel):
 
     class Meta:
         ordering = ["-created_at"]
-        verbose_name = "registration"
-        verbose_name_plural = "registrations"
+        verbose_name = "Events › Registration"
+        verbose_name_plural = "Events › Registrations"
         constraints = [
             models.UniqueConstraint(fields=["event", "email"], name="unique_registration_per_event"),
         ]

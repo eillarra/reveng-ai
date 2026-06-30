@@ -1,15 +1,21 @@
 """Tests for Event and Place models."""
 
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
+from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
+from django.core import mail, signing
 from django.core.exceptions import ValidationError
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
-from reveng_ai.models import Event, FeeConfig, Session
+from reveng_ai.models import Event, FeeConfig, File, Session
 from reveng_ai.models.event_registrations import DietaryRequirements
+from reveng_ai.site.admin.events import EventAdmin
 from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory
 
 
@@ -577,3 +583,153 @@ class TestEventViews:
         client = Client()
         response = client.get(reverse("homepage"))
         assert b"Next Big Thing" in response.content
+
+    def test_event_detail_shows_public_session_files_to_anonymous(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        session_ct = ContentType.objects.get_for_model(session)
+        File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/public-agenda.pdf",
+            label="Public Agenda",
+            is_public=True,
+        )
+
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Public Agenda" in response.content
+
+    def test_event_detail_hides_private_session_files_without_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        session_ct = ContentType.objects.get_for_model(session)
+        File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Private Briefing" not in response.content
+
+    def test_event_detail_shows_private_session_files_with_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        session_ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, email="participant@example.com", is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(str(registration.uuid), salt="event-registration-access")
+
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": access_token})
+
+        assert response.status_code == 200
+        assert b"Private Briefing" in response.content
+        assert reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}).encode() in response.content
+
+    def test_registration_media_file_allows_valid_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        session_ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, email="participant@example.com", is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(
+            {"file": str(file_obj.uuid), "registration": str(registration.uuid)},
+            salt="registration-file-access",
+        )
+
+        mock_s3 = SimpleNamespace(raw=b"content", headers={"Content-Type": "application/pdf", "Content-Length": "7"})
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=mock_s3):
+            client = Client()
+            response = client.get(
+                reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": access_token}
+            )
+
+        assert response.status_code == 200
+
+    def test_registration_media_file_rejects_invalid_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        session_ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+
+        client = Client()
+        response = client.get(reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": "bad-token"})
+
+        assert response.status_code == 403
+
+    def test_registration_media_file_rejects_token_when_registration_not_in_session(self):
+        event = EventFactory.create()
+        allowed_session = SessionFactory.create(event=event)
+        blocked_session = SessionFactory.create(event=event)
+        session_ct = ContentType.objects.get_for_model(blocked_session)
+        blocked_file = File.objects.create(
+            content_type=session_ct,
+            object_id=blocked_session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, email="participant@example.com", is_confirmed=True)
+        registration.sessions.add(allowed_session)
+        access_token = signing.dumps(
+            {"file": str(blocked_file.uuid), "registration": str(registration.uuid)},
+            salt="registration-file-access",
+        )
+
+        client = Client()
+        response = client.get(
+            reverse("registration_media_file", kwargs={"uuid": blocked_file.uuid}),
+            {"t": access_token},
+        )
+
+        assert response.status_code == 403
+
+
+@pytest.mark.django_db
+class TestEventAdminActions:
+    """Tests for custom Event admin actions."""
+
+    def test_notify_documents_available_action_sends_only_confirmed_with_spot(self, email_templates):
+        event = EventFactory.create()
+        confirmed = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        RegistrationFactory.create(event=event, is_confirmed=False, has_spot=True)
+        RegistrationFactory.create(event=event, is_confirmed=True, has_spot=False)
+
+        request = RequestFactory().post("/")
+        model_admin = EventAdmin(Event, admin.site)
+        model_admin.message_user = lambda *args, **kwargs: None
+        queryset = Event.objects.filter(pk=event.pk)
+
+        model_admin.notify_documents_available_action(request, queryset)
+
+        assert len(mail.outbox) == 1
+        assert confirmed.email in mail.outbox[0].to

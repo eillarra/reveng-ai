@@ -1,5 +1,6 @@
 """Document repository models for sharing files with external organisations."""
 
+from django.contrib.auth.models import Group
 from django.db import models
 
 from .base import BaseModel
@@ -31,6 +32,12 @@ class Folder(FilesMixin, BaseModel):
     is_public = models.BooleanField(
         default=False,
         help_text="If True, the folder listing is visible without authentication",
+    )
+    allowed_groups = models.ManyToManyField(
+        Group,
+        blank=True,
+        related_name="reveng_folders",
+        help_text="Groups allowed to access private files in this folder.",
     )
 
     class Meta:

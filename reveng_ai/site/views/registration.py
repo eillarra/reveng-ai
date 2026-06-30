@@ -18,6 +18,9 @@ from reveng_ai.site.forms import RegistrationForm
 from .base import WebView
 
 
+EVENT_REGISTRATION_ACCESS_SALT = "event-registration-access"
+
+
 class RegistrationCreateView(WebView):
     """View for creating a new event registration.
 
@@ -135,7 +138,11 @@ class RegistrationManageView(WebView):
             registration.save(update_fields=["is_confirmed"])
 
         form = RegistrationForm(instance=registration)
-        return self.render(request, {"registration": registration, "form": form})
+        event_access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
+        return self.render(
+            request,
+            {"registration": registration, "form": form, "event_access_token": event_access_token},
+        )
 
     def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
         registration = get_object_or_404(
@@ -153,6 +160,7 @@ class RegistrationManageView(WebView):
                 "registration": registration,
                 "form": form,
                 "updated": updated,
+                "event_access_token": signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT),
             },
         )
 

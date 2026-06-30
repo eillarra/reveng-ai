@@ -12,12 +12,17 @@ from .views import (
     PostDetailView,
     PostListView,
     PostRedirectView,
+    PrivateAreaView,
+    PrivateEventFilesView,
+    PrivateEventListView,
+    PrivateFolderView,
     PublicationListView,
     RegistrationCalendarView,
     RegistrationCreateView,
     RegistrationDeletedView,
     RegistrationDeleteView,
     RegistrationManageView,
+    RegistrationMediaFileView,
     RegistrationSuccessView,
     ResendConfirmationView,
 )
@@ -30,6 +35,10 @@ sitemaps = {
 
 urlpatterns = [
     path("", HomepageView.as_view(), name="homepage"),
+    path("private/", PrivateAreaView.as_view(), name="private_area"),
+    path("private/documents/events/", PrivateEventListView.as_view(), name="private_events"),
+    path("private/documents/events/<uuid:uuid>/", PrivateEventFilesView.as_view(), name="private_event_files"),
+    path("private/documents/folders/<uuid:uuid>/", PrivateFolderView.as_view(), name="private_folder"),
     # Blog posts
     path("blog/", PostListView.as_view(), name="post_list"),
     path("blog/<int:pk>/", PostRedirectView.as_view(), name="post_redirect"),
@@ -47,6 +56,7 @@ urlpatterns = [
     path("register/<uuid:uuid>/calendar/", RegistrationCalendarView.as_view(), name="registration_calendar"),
     path("register/<uuid:uuid>/delete/", RegistrationDeleteView.as_view(), name="registration_delete"),
     # File proxy (S3 private and public files)
+    path("files/registration/<uuid:uuid>/", RegistrationMediaFileView.as_view(), name="registration_media_file"),
     path("files/<path:file>", MediaFileView.as_view(), name="media_file"),
     # Sitemaps
     path("sitemap.xml", sitemap_views.index, {"sitemaps": sitemaps}, name="django.contrib.sitemaps.views.index"),

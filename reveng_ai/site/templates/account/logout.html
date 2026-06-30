@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <h2>Sign out</h2>
+  <p>Do you want to sign out from RevEngAI?</p>
+
+  <form method="post" action="{% url 'account_logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Sign out</button>
+    <a href="{% url 'homepage' %}" class="btn">Cancel</a>
+  </form>
+</section>
+{% endblock %}

@@ -4,17 +4,23 @@ import logging
 import os
 
 from django.conf import settings
+from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils.cache import add_never_cache_headers, patch_cache_control
 from django.views.generic import View
 from requests.exceptions import HTTPError
 
+from reveng_ai.models import Registration
 from reveng_ai.models.rel.files import File
 from reveng_ai.services.s3 import get_s3_response
 
 
 logger = logging.getLogger(__name__)
+
+
+REGISTRATION_FILE_ACCESS_SALT = "registration-file-access"
 
 
 def _serve_local_fallback(file: File) -> HttpResponse:
@@ -83,23 +89,74 @@ class MediaFileView(View):
         """
         file = self._get_file_object()
 
+        return _build_file_response(file)
+
+
+class RegistrationMediaFileView(View):
+    """Proxy view for registration-token based file access.
+
+    Allows event participants without Django accounts to access session files
+    using a short-lived signed token.
+    """
+
+    def _get_registration_from_token(self, file_obj: File, token: str) -> Registration:
+        """Resolve and validate registration token for the given file.
+
+        :param file_obj: File being requested.
+        :param token: Signed token from query string.
+        :returns: Matching Registration instance.
+        :raises PermissionDenied: If token is invalid or does not match.
+        """
         try:
-            res = get_s3_response(file.file.name)
-            response = HttpResponse(
-                res.raw,
-                headers={
-                    "Content-Disposition": f'inline; filename="{os.path.basename(file.file.name)}"',
-                    "Content-Length": res.headers.get("Content-Length", ""),
-                    "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
-                },
-            )
-        except (HTTPError, Exception) as exc:
-            logger.warning("S3 fetch failed for %s, trying local fallback: %s", file.file.name, exc)
-            response = _serve_local_fallback(file)
+            payload = signing.loads(token, salt=REGISTRATION_FILE_ACCESS_SALT, max_age=7 * 24 * 3600)
+        except signing.BadSignature as exc:
+            raise PermissionDenied("Invalid file access token.") from exc
 
-        if file.is_public:
-            patch_cache_control(response, public=True, max_age=31536000)
-        else:
-            add_never_cache_headers(response)
+        if payload.get("file") != str(file_obj.uuid):
+            raise PermissionDenied("Token does not match requested file.")
 
-        return response
+        registration = get_object_or_404(
+            Registration.objects.prefetch_related("sessions"), uuid=payload.get("registration")
+        )
+        if not file_obj.is_accessible_by_registration(registration):
+            raise PermissionDenied("You do not have permission to access this file.")
+
+        return registration
+
+    def get(self, request, uuid, *args, **kwargs):
+        """Stream a file when a valid participant token is provided."""
+        file_obj = get_object_or_404(File, uuid=uuid)
+
+        if not file_obj.is_public:
+            token = request.GET.get("t", "")
+            self._get_registration_from_token(file_obj, token)
+
+        return _build_file_response(file_obj)
+
+
+def _build_file_response(file: File) -> HttpResponse:
+    """Build response for a file from S3 with local fallback.
+
+    :param file: File object to stream.
+    :returns: HTTP response containing file bytes.
+    """
+    try:
+        res = get_s3_response(file.file.name)
+        response = HttpResponse(
+            res.raw,
+            headers={
+                "Content-Disposition": f'inline; filename="{os.path.basename(file.file.name)}"',
+                "Content-Length": res.headers.get("Content-Length", ""),
+                "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
+            },
+        )
+    except (HTTPError, Exception) as exc:
+        logger.warning("S3 fetch failed for %s, trying local fallback: %s", file.file.name, exc)
+        response = _serve_local_fallback(file)
+
+    if file.is_public:
+        patch_cache_control(response, public=True, max_age=31536000)
+    else:
+        add_never_cache_headers(response)
+
+    return response

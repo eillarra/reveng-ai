@@ -13,7 +13,7 @@
 }
 
 body {
-  max-width: 800px;
+  max-width: 900px;
   margin: 0 auto;
   padding: 2rem 1rem;
   font-family: Hack, monospace;
@@ -78,6 +78,12 @@ header .logo-reveng-ai img {
   cursor: pointer;
   border: none;
   font-size: 1rem;
+}
+
+.btn:hover,
+.btn:focus,
+.btn:active {
+  text-decoration: none;
 }
 
 .btn-primary {
@@ -239,6 +245,84 @@ fieldset ul li label {
 
 .mt-2 {
   margin-top: 2rem;
+}
+
+/* Private files table */
+
+.file-table {
+  width: 100%;
+  font-size: small;
+  border-collapse: collapse;
+  margin-top: 1rem;
+  margin-bottom: 2rem;
+}
+
+.file-table th,
+.file-table td {
+  border-bottom: 1px dotted var(--border);
+  padding: 0.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.file-table th {
+  color: var(--muted);
+  font-weight: bold;
+}
+
+.file-table tbody tr,
+.file-table tbody tr:nth-child(even),
+.file-table tbody tr:nth-child(odd) {
+  background: transparent;
+}
+
+.session-separator-row td {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.session-label-row td {
+  padding: 0.35rem 0.5rem 0.25rem;
+  border-bottom: 1px dotted var(--border);
+  font-size: 0.9rem;
+}
+
+.session-file-row td {
+  border-top: 0;
+}
+
+.file-col-modified {
+  width: 9.5rem;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+.file-col-size {
+  width: 6rem;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 0.78rem;
+}
+
+.file-name-link {
+  font-size: small;
+}
+
+.private-breadcrumbs {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.badge-public {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.35rem 0.05rem;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  vertical-align: middle;
 }
 
 /* Footer */

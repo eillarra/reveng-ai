@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+  <p class="private-breadcrumbs">
+    <a href="{% url 'private_area' %}">Private area</a> / <a href="{% url 'private_area' %}">Documents</a> / Events
+  </p>
+  <h2>Events</h2>
+  <p class="text-muted">Virtual list based on files linked to event sessions.</p>
+
+  {% if events %}
+  <ul>
+    {% for event in events %}
+    <li><a href="{% url 'private_event_files' uuid=event.uuid %}">{{ event.folder_name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">No event documents are available for your account yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

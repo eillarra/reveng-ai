@@ -62,8 +62,8 @@ class Place(BaseModel):
 
     class Meta:
         ordering = ["name"]
-        verbose_name = "place"
-        verbose_name_plural = "places"
+        verbose_name = "Events › Place"
+        verbose_name_plural = "Events › Places"
 
     def __str__(self) -> str:
         return f"{self.name} ({self.city})" if self.city else self.name
@@ -138,11 +138,19 @@ class Event(BaseModel):
 
     class Meta:
         ordering = ["-start_date"]
-        verbose_name = "event"
-        verbose_name_plural = "events"
+        verbose_name = "Events › Event"
+        verbose_name_plural = "Events › Events"
 
     def __str__(self) -> str:
         return self.title
+
+    @property
+    def folder_name(self) -> str:
+        """Display label used for virtual document-folder naming.
+
+        :returns: YYMMDD-prefixed event title.
+        """
+        return f"{self.start_date:%y%m%d} {self.title}"
 
     def clean(self) -> None:
         """Validate that external events don't have registration settings."""
@@ -377,8 +385,8 @@ class Session(BaseModel):
     class Meta:
         db_table = "reveng_ai_event_session"
         ordering = ["event", "start_at"]
-        verbose_name = "session"
-        verbose_name_plural = "sessions"
+        verbose_name = "Events › Session"
+        verbose_name_plural = "Events › Sessions"
 
     def __str__(self) -> str:
         return self.title

@@ -30,6 +30,11 @@
   </header>
 
   <main>
+    {% if messages %}
+      {% for message in messages %}
+      <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 
@@ -48,6 +53,14 @@
     <p>
       <strong>{{ contents.reveng_ai.name|default:"Reverse Engineering in the age of AI" }}</strong><br>
       VLAIO COOCK project HBC.2025.0619
+    </p>
+    <p>
+      {% if request.user.is_authenticated %}
+      {% if request.user.is_staff %}<a href="{% url 'admin:index' %}">Admin area</a> | {% endif %}
+      <a href="{% url 'private_area' %}">Private area</a> | <a href="{% url 'account_logout' %}">Sign out</a>
+      {% else %}
+      <a href="{% url 'private_area' %}">Private area</a>
+      {% endif %}
     </p>
     <p>&copy; Ghent University &amp; KU Leuven</p>
   </footer>
