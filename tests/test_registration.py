@@ -1,9 +1,11 @@
 """Tests for the registration flow."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
-from django.core import mail
+from django.core import mail, signing
+from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -132,6 +134,29 @@ class TestRegistrationFlow:
         assert Registration.objects.count() == 1
         assert "register/resend/" in response.content.decode()
 
+    def test_duplicate_submission_race_resends_existing_confirmation(self):
+        event = self._open_event()
+        existing = RegistrationFactory.create(event=event, email="jane@example.com", is_confirmed=False)
+        client = Client()
+
+        with (
+            patch("reveng_ai.site.forms.RegistrationForm.clean_email", return_value=existing.email),
+            patch("reveng_ai.site.views.registration.RegistrationForm.save", side_effect=IntegrityError),
+            patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation,
+        ):
+            response = client.post(
+                self._register_url(event),
+                {
+                    "name": "Jane Doe",
+                    "email": existing.email,
+                    "affiliation": "Stanford",
+                },
+            )
+
+        assert response.status_code == 302
+        assert response.url == reverse("registration_success", kwargs={"uuid": existing.uuid})
+        send_confirmation.assert_called_once_with(existing, response.wsgi_request)
+
     def test_manage_page_confirms_registration(self):
         registration = RegistrationFactory.create(is_confirmed=False)
         client = Client()
@@ -177,6 +202,30 @@ class TestRegistrationFlow:
         client = Client()
         response = client.get(reverse("registration_deleted"))
         assert response.status_code == 200
+
+    def test_resend_confirmation_redirects_back_when_token_invalid(self):
+        event = self._open_event()
+        client = Client()
+
+        response = client.get(reverse("registration_resend", kwargs={"uuid": event.uuid}), {"t": "bad-token"})
+
+        assert response.status_code == 302
+        assert response.url == reverse("registration_create", kwargs={"uuid": event.uuid})
+
+    def test_resend_confirmation_sends_email_for_valid_token(self):
+        registration = RegistrationFactory.create(is_confirmed=False)
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt="resend-confirmation")
+
+        with patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation:
+            response = client.get(
+                reverse("registration_resend", kwargs={"uuid": registration.event.uuid}),
+                {"t": token},
+            )
+
+        assert response.status_code == 302
+        assert response.url == reverse("registration_success", kwargs={"uuid": registration.uuid})
+        send_confirmation.assert_called_once_with(registration, response.wsgi_request)
 
 
 @pytest.mark.django_db

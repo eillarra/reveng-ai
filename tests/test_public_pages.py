@@ -1,0 +1,182 @@
+"""Tests for public blog, publication, schema, and sitemap behavior."""
+
+import pytest
+from django.test import RequestFactory
+from django.urls import reverse
+from django.utils import timezone
+
+from reveng_ai.models import Post, Publication
+from reveng_ai.site.schemas.contents import PostSchema, PostsCollectionSchema
+from reveng_ai.site.schemas.publications import PublicationSchema, PublicationsCollectionSchema
+from reveng_ai.site.sitemaps.events import EventsSitemap
+from reveng_ai.site.sitemaps.pages import PagesSitemap
+from tests import EventFactory, PostFactory, PublicationFactory
+
+
+@pytest.mark.django_db
+class TestPostViews:
+    """Tests for public blog routes."""
+
+    def test_post_list_shows_only_published_posts(self, client):
+        published = PostFactory.create(title="Published Post", is_published=True, published_at=timezone.now())
+        PostFactory.create(title="Draft Post", is_published=False)
+
+        response = client.get(reverse("post_list"))
+
+        assert response.status_code == 200
+        assert published.title.encode() in response.content
+        assert b"Draft Post" not in response.content
+
+    def test_post_detail_404_for_unpublished_post(self, client):
+        post = PostFactory.create(is_published=False)
+
+        response = client.get(post.get_absolute_url())
+
+        assert response.status_code == 404
+
+    def test_post_redirect_is_permanent(self, client):
+        post = PostFactory.create(is_published=True, published_at=timezone.now())
+
+        response = client.get(post.get_permanent_id_url())
+
+        assert response.status_code == 301
+        assert response.headers["Location"] == post.get_absolute_url()
+
+    def test_post_detail_includes_schema_json(self, client):
+        post = PostFactory.create(
+            is_published=True,
+            published_at=timezone.now(),
+            title="Schema Post",
+            content="Description text for schema output.",
+        )
+
+        response = client.get(post.get_absolute_url())
+
+        assert response.status_code == 200
+        assert post.title.encode() in response.content
+        assert post.content.encode() in response.content
+
+
+@pytest.mark.django_db
+class TestPublicationViews:
+    """Tests for publication list behavior."""
+
+    def test_publication_list_groups_own_and_external_publications(self, client):
+        own_publication = PublicationFactory.create(title="Own Publication", is_own=True)
+        external_publication = PublicationFactory.create(title="External Publication", is_own=False)
+
+        response = client.get(reverse("publication_list"))
+
+        assert response.status_code == 200
+        assert own_publication.title.encode() in response.content
+        assert external_publication.title.encode() in response.content
+        assert list(response.context["own_publications"]) == [own_publication]
+        assert list(response.context["external_publications"]) == [external_publication]
+
+
+@pytest.mark.django_db
+class TestPublicSchemas:
+    """Tests for blog and publication JSON-LD serializers."""
+
+    def test_post_schema_graph_includes_author_description_and_date(self):
+        post = PostFactory.create(
+            is_published=True,
+            published_at=timezone.now(),
+            title="Schema Post",
+            content="Description text for schema output.",
+        )
+        request = RequestFactory().get(post.get_absolute_url())
+
+        graph = PostSchema(request, post).to_graph()
+
+        expected_author = post.author.get_full_name() or post.author.username
+        blog_posting = graph["@graph"][0]
+        assert blog_posting["headline"] == post.title
+        assert blog_posting["author"]["name"] == expected_author
+        assert blog_posting["description"] == post.content
+        assert blog_posting["datePublished"] == post.published_at.isoformat()
+
+    def test_posts_collection_schema_lists_published_posts(self):
+        post = PostFactory.create(is_published=True, published_at=timezone.now())
+        request = RequestFactory().get(reverse("post_list"))
+
+        graph = PostsCollectionSchema(request).to_graph({}, posts=Post.objects.filter(pk=post.pk))
+
+        item_list = graph["@graph"][1]
+        assert item_list["numberOfItems"] == 1
+        assert item_list["itemListElement"][0]["item"]["name"] == post.title
+
+    def test_publication_schema_prefers_doi_and_adds_abstract(self):
+        publication = PublicationFactory.create(
+            title="Schema Publication",
+            authors="Ada Lovelace, Grace Hopper",
+            doi="10.1000/example",
+            abstract="Abstract body",
+            venue="Test Journal",
+            year=2025,
+        )
+        request = RequestFactory().get(reverse("publication_list"))
+
+        graph = PublicationSchema(request, publication).to_graph()
+
+        article = graph["@graph"][0]
+        assert article["url"] == publication.doi_url
+        assert article["identifier"]["value"] == publication.doi
+        assert article["description"] == publication.abstract
+        assert article["author"][0]["name"] == "Ada Lovelace"
+
+    def test_publication_schema_falls_back_to_plain_url(self):
+        publication = PublicationFactory.create(doi="", url="https://example.com/paper")
+        request = RequestFactory().get(reverse("publication_list"))
+
+        graph = PublicationSchema(request, publication).to_graph()
+
+        article = graph["@graph"][0]
+        assert article["url"] == publication.url
+        assert "identifier" not in article
+
+    def test_publications_collection_schema_combines_both_sets(self):
+        own_publication = PublicationFactory.create(title="Own Publication", is_own=True)
+        external_publication = PublicationFactory.create(title="External Publication", is_own=False)
+        request = RequestFactory().get(reverse("publication_list"))
+
+        graph = PublicationsCollectionSchema(request).to_graph(
+            {},
+            own_publications=Publication.objects.filter(pk=own_publication.pk),
+            external_publications=Publication.objects.filter(pk=external_publication.pk),
+        )
+
+        item_list = graph["@graph"][1]
+        assert item_list["numberOfItems"] == 2
+        names = [item["item"]["name"] for item in item_list["itemListElement"]]
+        assert names == [own_publication.title, external_publication.title]
+
+
+@pytest.mark.django_db
+class TestSitemapBehavior:
+    """Tests for sitemap helper classes and rendered endpoints."""
+
+    def test_pages_sitemap_location(self):
+        sitemap = PagesSitemap()
+
+        assert sitemap.items() == ["homepage"]
+        assert sitemap.location("homepage") == reverse("homepage")
+
+    def test_events_sitemap_uses_event_urls_and_last_modified(self):
+        event = EventFactory.create()
+        sitemap = EventsSitemap()
+
+        assert list(sitemap.items()) == [event]
+        assert sitemap.location(event) == event.get_absolute_url()
+        assert sitemap.lastmod(event) == event.updated_at
+
+    def test_sitemap_endpoints_render(self, client):
+        EventFactory.create()
+
+        index_response = client.get(reverse("django.contrib.sitemaps.views.index"))
+        section_response = client.get("/sitemap-pages.xml")
+
+        assert index_response.status_code == 200
+        assert section_response.status_code == 200
+        assert b"sitemap-pages.xml" in index_response.content
+        assert b"<loc>http://example.com/</loc>" in section_response.content
