@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "reveng_ai.ugent_provider",
     "reveng_ai",
     "reveng_ai.site",
+    "django_for_agents",
     "django.contrib.admin",
 ]
 

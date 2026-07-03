@@ -28,6 +28,22 @@ class EventListView(WebView):
     template_name = "events/list.html"
     page_title = "Events — RevEngAI"
     schema_class = EventsCollectionSchema
+    enable_dev_toggle = True
+    llms_kind = "Events"
+    llms_description = "Collection page listing upcoming and past RevEngAI events."
+    llms_priority = 20
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build events-list metadata shared by markdown frontmatter and schema helpers.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "events"
+        metadata.setdefault("description", "Upcoming and past RevEngAI events.")
+        return metadata
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Display upcoming and past events."""
@@ -46,6 +62,29 @@ class EventDetailView(WebView):
     """Detail page for a single event with JSON-LD schema."""
 
     template_name = "events/detail.html"
+    enable_dev_toggle = True
+    include_in_llms = False
+    llms_kind = "Events"
+    llms_description = "Detail page for a specific event."
+    llms_priority = 30
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build event-detail metadata shared by markdown frontmatter and schema helpers.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "event"
+
+        event = context.get("event")
+        if isinstance(event, Event):
+            metadata["title"] = event.title
+            if event.summary:
+                metadata["description"] = event.summary
+
+        return metadata
 
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
@@ -129,12 +168,14 @@ class EventDetailView(WebView):
 
         contents = self.get_contents()
         schema = EventSchema(request, event)
+        schema_graph = schema.to_graph(contents)
         return self.render(
             request,
             {
                 "event": event,
                 "sessions": sessions,
-                "schema_json": json.dumps(schema.to_graph(contents)),
+                "schema": schema_graph,
+                "schema_json": json.dumps(schema_graph),
             },
         )
 

@@ -22,6 +22,7 @@ class PrivateAreaView(LoginRequiredMixin, WebView):
 
     template_name = "private/index.html"
     page_title = "Private Area - RevEngAI"
+    include_in_llms = False
 
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
@@ -67,6 +68,7 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
 
     template_name = "private/folder.html"
     page_title = "Private Area - RevEngAI"
+    include_in_llms = False
 
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
@@ -164,6 +166,7 @@ class PrivateEventListView(LoginRequiredMixin, WebView):
 
     template_name = "private/events.html"
     page_title = "Private Area - RevEngAI"
+    include_in_llms = False
 
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
@@ -185,6 +188,7 @@ class PrivateEventFilesView(LoginRequiredMixin, WebView):
 
     template_name = "private/event_files.html"
     page_title = "Private Area - RevEngAI"
+    include_in_llms = False
 
     @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):

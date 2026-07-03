@@ -10,6 +10,7 @@ requires-python = "~=3.14.0"
 dependencies = [
   "django[bcrypt]",
   "django-allauth[socialaccount]",
+  "django-for-agents",
   "django-storages[s3]",
   "gunicorn",
   "huey",

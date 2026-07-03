@@ -180,6 +180,7 @@ class RegistrationDeletedView(WebView):
     template_name = "registration/deleted.html"
     page_title = "Registration Deleted — RevEngAI"
     contents_startswith = "registration."
+    include_in_llms = False
 
     def get(self, request: HttpRequest) -> HttpResponse:
         return self.render(request)

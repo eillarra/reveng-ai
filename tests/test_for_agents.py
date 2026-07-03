@@ -1,0 +1,112 @@
+"""Tests for django-for-agents integration in RevEngAI pages."""
+
+import pytest
+from django.test import override_settings
+from django.urls import reverse
+
+from tests import EventFactory
+
+
+@pytest.mark.django_db
+class TestForAgentsHomepage:
+    """Validate homepage markdown integration behavior."""
+
+    def test_homepage_defaults_to_html(self, client):
+        """Return regular HTML when markdown is not requested."""
+        response = client.get(reverse("homepage"))
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/html")
+        assert b"<!doctype html>" in response.content
+
+    def test_homepage_returns_markdown_when_accept_requests_it(self, client):
+        """Serve markdown when the Accept header requests text/markdown."""
+        response = client.get(reverse("homepage"), HTTP_ACCEPT="text/markdown")
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+        assert "Accept" in response.headers.get("Vary", "")
+
+        text = response.content.decode()
+        assert text.startswith("---")
+        assert 'kind: "homepage"' in text
+
+    @override_settings(DEBUG=True)
+    def test_homepage_dev_toggle_forces_markdown_in_debug(self, client):
+        """Force markdown in debug mode via query parameter toggle."""
+        response = client.get(reverse("homepage"), {"for_agents": "1"})
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+
+
+@pytest.mark.django_db
+class TestForAgentsEvents:
+    """Validate markdown integration behavior for event pages."""
+
+    def test_event_list_returns_markdown(self, client):
+        """Return markdown from the event list template when requested."""
+        event = EventFactory.create(title="Agent Event")
+
+        response = client.get(reverse("event_list"), HTTP_ACCEPT="text/markdown")
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+        text = response.content.decode()
+        assert 'kind: "events"' in text
+        assert f"[{event.title}]" in text
+        assert f"(http://testserver{event.get_absolute_url()})" in text
+
+    def test_event_detail_returns_markdown(self, client):
+        """Return markdown detail content from the markdown template."""
+        event = EventFactory.create(title="Agent Detail Event", summary="Event summary for metadata")
+
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}), HTTP_ACCEPT="text/markdown")
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+        text = response.content.decode()
+        assert 'kind: "event"' in text
+        assert 'description: "Event summary for metadata"' in text
+        assert f"# {event.title}" in text
+        assert "\n\n\n" not in text
+
+    @override_settings(DEBUG=True)
+    def test_event_detail_dev_toggle_forces_markdown_in_debug(self, client):
+        """Force markdown on event detail in debug mode via for_agents query parameter."""
+        event = EventFactory.create(title="Toggle Event")
+
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"for_agents": "1"})
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+
+
+class TestLlmsTxt:
+    """Validate RevEngAI llms.txt integration behavior."""
+
+    def test_llms_txt_is_available(self, client):
+        """Serve llms.txt as plain text."""
+        response = client.get(reverse("llms_txt"))
+
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/plain")
+
+    def test_llms_txt_lists_public_for_agents_endpoints(self, client):
+        """Include homepage and events pages in the generated index."""
+        response = client.get(reverse("llms_txt"))
+
+        text = response.content.decode()
+        assert "## Homepage" in text
+        assert "## Events" in text
+        assert "http://testserver/" in text
+        assert "http://testserver/events/" in text
+        assert "http://testserver/events/{uuid}/" not in text
+
+    def test_llms_txt_excludes_private_endpoints(self, client):
+        """Exclude private and non-discovery utility pages from the generated index."""
+        response = client.get(reverse("llms_txt"))
+
+        text = response.content.decode()
+        assert "http://testserver/private/" not in text
+        assert "http://testserver/register/deleted/" not in text

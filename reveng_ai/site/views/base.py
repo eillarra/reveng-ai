@@ -4,14 +4,13 @@ import json
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
-from django.views import View
+from django_for_agents.views import ViewForAgents
 
 from reveng_ai.models.contents import get_contents
 from reveng_ai.site.schemas.base import BaseSchemaSerializer
 
 
-class WebView(View):
+class WebView(ViewForAgents):
     """Base view that automatically manages JSON-LD schemas and page contents.
 
     Subclasses can declare:
@@ -58,7 +57,9 @@ class WebView(View):
         return {
             "page_title": self.get_page_title(),
             "contents": contents,
+            "schema": schema,
             "schema_json": json.dumps(schema) if schema else None,
+            **self.get_agent_ready_context(request),
         }
 
     def render(self, request: HttpRequest, extra_context: dict[str, Any] | None = None, **kwargs: Any) -> HttpResponse:
@@ -71,4 +72,4 @@ class WebView(View):
         context = self.get_context_data(request, **kwargs)
         if extra_context:
             context.update(extra_context)
-        return render(request, self.template_name, context)
+        return self.render_to_response(context)

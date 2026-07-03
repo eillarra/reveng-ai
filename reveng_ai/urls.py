@@ -3,12 +3,14 @@
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
+from django_for_agents.llms import LlmsTxtView
 
 
 admin.autodiscover()
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("llms.txt", LlmsTxtView.as_view(), name="llms_txt"),
     path("", include("reveng_ai.site.urls")),
     path("u/", include("allauth.urls")),
 ]

@@ -18,11 +18,35 @@ class HomepageView(WebView):
     page_title = "RevEngAI"
     contents_startswith = "homepage."
     schema_class = HomepageSchema
+    enable_dev_toggle = True
+    llms_kind = "Homepage"
+    llms_description = "Landing page for RevEngAI project overview and upcoming events."
+    llms_priority = 10
 
     def get_page_title(self) -> str:
         """Use the project alternate name as the page title."""
         contents = self.get_contents()
         return contents.get("reveng_ai", {}).get("alternateName", "RevEngAI")
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build homepage metadata shared by markdown frontmatter and schema helpers.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "homepage"
+
+        contents = context.get("contents", {})
+        if isinstance(contents, dict):
+            project_info = contents.get("reveng_ai", {})
+            if isinstance(project_info, dict):
+                summary = project_info.get("summary")
+                if isinstance(summary, str) and summary:
+                    metadata["description"] = summary
+
+        return metadata
 
     def get(self, request: HttpRequest) -> Any:
         """Display the homepage with the next upcoming event."""
