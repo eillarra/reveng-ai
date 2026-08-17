@@ -1,10 +1,15 @@
 """Django base settings for RevEngAI."""
 
 import os
+from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
 from django.contrib.messages import constants as messages
+from django.http import HttpRequest
+from django.templatetags.static import static
+from django.urls import reverse_lazy
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -35,6 +40,11 @@ INSTALLED_APPS = [
     "reveng_ai",
     "reveng_ai.site",
     "django_for_agents",
+    # admin
+    "unfold",
+    "unfold.contrib.filters",
+    "unfold.contrib.forms",
+    "unfold.contrib.inlines",
     "django.contrib.admin",
 ]
 
@@ -156,4 +166,160 @@ SITE_URL = "http://localhost:8000"
 HUEY = {
     "name": "reveng-ai",
     "immediate": True,
+}
+
+
+# https://unfoldadmin.com/docs/
+
+
+def _registration_tab_link(is_confirmed: str | None) -> Callable[[HttpRequest], str]:
+    """Build a Registration changelist tab link that preserves the event filter.
+
+    Registration is normally reached pre-filtered to one event (via the
+    "Registrations" button on the Event change form); toggling a status tab
+    should not lose that scoping.
+
+    :param is_confirmed: The "is_confirmed__exact" value to apply, or None for no filter.
+    :returns: A callable producing the changelist URL for a given request.
+    """
+
+    def link(request: HttpRequest) -> str:
+        url = reverse_lazy("admin:reveng_ai_registration_changelist")
+        params = {}
+        event_id = request.GET.get("event__id__exact")
+        if event_id:
+            params["event__id__exact"] = event_id
+        if is_confirmed is not None:
+            params["is_confirmed__exact"] = is_confirmed
+        return f"{url}?{'&'.join(f'{k}={v}' for k, v in params.items())}" if params else str(url)
+
+    return link
+
+
+UNFOLD = {
+    "THEME": "light",
+    "SITE_ICON": lambda request: static("logos/reveng-ai--admin.svg"),
+    "SITE_HEADER": "RevEngAI",
+    "SITE_TITLE": "RevEngAI",
+    "DASHBOARD_CALLBACK": "reveng_ai.site.admin.dashboard.dashboard_callback",
+    "SIDEBAR": {
+        "command_search": True,
+        "show_search": False,
+        "show_all_applications": False,
+        "navigation": [
+            {
+                "title": "Project",
+                "items": [
+                    {
+                        "title": "Events",
+                        "icon": "widgets",
+                        "link": reverse_lazy("admin:reveng_ai_event_changelist"),
+                    },
+                    {
+                        "title": "Publications",
+                        "icon": "lab_profile",
+                        "link": reverse_lazy("admin:reveng_ai_publication_changelist"),
+                    },
+                    {
+                        "title": "Documents",
+                        "icon": "folder_open",
+                        "link": reverse_lazy("admin:reveng_ai_folder_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Website",
+                "items": [
+                    {
+                        "title": "Contents",
+                        "icon": "vertical_split",
+                        "link": reverse_lazy("admin:reveng_ai_content_changelist"),
+                    },
+                    {
+                        "title": "Blog posts",
+                        "icon": "news",
+                        "link": reverse_lazy("admin:reveng_ai_post_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Users & groups",
+                "collapsible": True,
+                "items": [
+                    {
+                        "title": "Users",
+                        "icon": "account_circle",
+                        "link": reverse_lazy("admin:reveng_ai_user_changelist"),
+                    },
+                    {
+                        "title": "Groups",
+                        "icon": "groups",
+                        "link": reverse_lazy("admin:auth_group_changelist"),
+                    },
+                ],
+            },
+        ],
+    },
+    "TABS": [
+        {
+            "models": [
+                "reveng_ai.event",
+                "reveng_ai.place",
+            ],
+            "items": [
+                {
+                    "title": "Upcoming",
+                    "link": lambda request: (
+                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?start_date__gte={date.today().isoformat()}"
+                    ),
+                },
+                {
+                    "title": "Past",
+                    "link": lambda request: (
+                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?start_date__lt={date.today().isoformat()}"
+                    ),
+                },
+                {
+                    "title": "Venues",
+                    "link": reverse_lazy("admin:reveng_ai_place_changelist"),
+                },
+            ],
+        },
+        {
+            "models": ["reveng_ai.registration"],
+            "items": [
+                {
+                    "title": "All",
+                    "link": _registration_tab_link(None),
+                    "active": lambda request: "is_confirmed__exact" not in request.GET,
+                },
+                {
+                    "title": "Confirmed",
+                    "link": _registration_tab_link("1"),
+                },
+                {
+                    "title": "Not confirmed",
+                    "link": _registration_tab_link("0"),
+                },
+            ],
+        },
+        {
+            "page": "users",
+            "models": ["reveng_ai.user"],
+            "items": [
+                {
+                    "title": "All users",
+                    "link": reverse_lazy("admin:reveng_ai_user_changelist"),
+                    "active": lambda request: (
+                        request.path == reverse_lazy("admin:reveng_ai_user_changelist")
+                        and "is_staff__exact" not in request.GET
+                    ),
+                },
+                {
+                    "title": "Staff",
+                    "link": lambda request: f"{reverse_lazy('admin:reveng_ai_user_changelist')}?is_staff__exact=1",
+                },
+            ],
+        },
+    ],
 }

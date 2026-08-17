@@ -62,8 +62,7 @@ class Place(BaseModel):
 
     class Meta:
         ordering = ["name"]
-        verbose_name = "Events › Place"
-        verbose_name_plural = "Events › Places"
+        verbose_name = "venue"
 
     def __str__(self) -> str:
         return f"{self.name} ({self.city})" if self.city else self.name
@@ -126,7 +125,14 @@ class Event(BaseModel):
     )
 
     # registration control (only for organized events)
-    is_open = models.BooleanField(default=False, help_text="Whether registration is currently open")
+    is_open = models.BooleanField(
+        default=False,
+        verbose_name="registration enabled",
+        help_text=(
+            "Manually enables registration. Registration still closes automatically at the "
+            "deadline or once the event ends."
+        ),
+    )
     registration_deadline = models.DateTimeField(null=True, blank=True)
     max_participants = models.PositiveIntegerField(
         default=0,
@@ -138,8 +144,6 @@ class Event(BaseModel):
 
     class Meta:
         ordering = ["-start_date"]
-        verbose_name = "Events › Event"
-        verbose_name_plural = "Events › Events"
 
     def __str__(self) -> str:
         return self.title
@@ -385,8 +389,6 @@ class Session(BaseModel):
     class Meta:
         db_table = "reveng_ai_event_session"
         ordering = ["event", "start_at"]
-        verbose_name = "Events › Session"
-        verbose_name_plural = "Events › Sessions"
 
     def __str__(self) -> str:
         return self.title
@@ -417,3 +419,6 @@ class Session(BaseModel):
             "startDate": self.start_at.isoformat(),
             "endDate": self.end_at.isoformat(),
         }
+
+    def get_inline_title(self):
+        return f"{self.start_at.time().strftime('%H:%M')} - {self.title}"

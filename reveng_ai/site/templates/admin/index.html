@@ -1,0 +1,34 @@
+{% extends 'admin/base.html' %}
+
+{% load i18n unfold %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+    <div class="flex flex-col gap-6">
+        <div class="grid gap-6 grid-cols-1 sm:grid-cols-3">
+            {% component "unfold/components/card.html" with title="Upcoming events" icon="event_upcoming" %}
+                <div class="text-3xl font-semibold text-important">{{ kpi_upcoming_events }}</div>
+            {% endcomponent %}
+
+            {% component "unfold/components/card.html" with title="Pending confirmation" icon="hourglass_empty" %}
+                <div class="text-3xl font-semibold text-important">{{ kpi_pending_registrations }}</div>
+            {% endcomponent %}
+
+            {% component "unfold/components/card.html" with title="Draft posts" icon="draft" %}
+                <div class="text-3xl font-semibold text-important">{{ kpi_draft_posts }}</div>
+            {% endcomponent %}
+        </div>
+
+        {% component "unfold/components/card.html" with title="Upcoming events" %}
+            {% component "unfold/components/table.html" with table=upcoming_events_table card_included=1 %}
+            {% endcomponent %}
+        {% endcomponent %}
+
+        {% include "unfold/helpers/app_list_default.html" %}
+    </div>
+{% endblock %}

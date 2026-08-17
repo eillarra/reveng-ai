@@ -21,8 +21,6 @@ class Video(BaseModel):
 
     class Meta:
         ordering = ["-published_at", "title"]
-        verbose_name = "video"
-        verbose_name_plural = "videos"
 
     def __str__(self) -> str:
         return self.title

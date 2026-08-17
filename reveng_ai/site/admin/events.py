@@ -2,58 +2,59 @@
 
 from django import forms
 from django.contrib import admin, messages
-from django.contrib.contenttypes.models import ContentType
-from django.db.models import Count, QuerySet
-from django.http import HttpRequest, HttpResponse
+from django.db.models import QuerySet
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.safestring import mark_safe
+from unfold.admin import ModelAdmin, StackedInline
+from unfold.dataclasses import ActionDialog
+from unfold.decorators import action
+from unfold.forms import BaseDialogForm
 
-from reveng_ai.models import Event, FeeConfig, File, Place, Session
+from reveng_ai.models import Event, FeeConfig, Place, Session
 from reveng_ai.services.email import send_registration_documents_available
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
 
+from .base import metadata_tab
 from .inlines import FileInline
 
 
 @admin.register(Place)
-class PlaceAdmin(admin.ModelAdmin):
+class PlaceAdmin(ModelAdmin):
     """Admin interface for Place entries."""
 
     list_display = ("name", "city", "country")
     search_fields = ("name", "city")
     readonly_fields = ("uuid", "created_at", "updated_at")
     fieldsets = (
-        (None, {"fields": ("name", "description")}),
-        ("Address", {"fields": ("address", "postal_code", "city", "country")}),
-        ("Schema.org", {"fields": ("schema_org_type",), "classes": ("collapse",)}),
-        ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
+        (None, {"fields": ["uuid", "name", "description"]}),
+        ("Address", {"classes": ["tab"], "fields": ["address", "postal_code", "city", "country"]}),
+        ("Schema.org", {"classes": ["tab"], "fields": ["schema_org_type"]}),
+        metadata_tab,
     )
 
 
-class SessionInline(admin.StackedInline):
+class SessionFileInline(FileInline):
+    """Generic inline for file attachments."""
+
+    fields = ("file", "label")
+    ordering_field = "position"
+
+
+class SessionInline(StackedInline):
     """Inline admin for sessions within an event."""
 
+    tab = True
     model = Session
     extra = 0
-    fields = ("title", "start_at", "end_at", "visibility", "invite_code", "program")
-    readonly_fields = ("invite_code",)
-    show_change_link = True
-
-
-@admin.register(Session)
-class SessionAdmin(admin.ModelAdmin):
-    """Admin interface for Session entries, including session-specific files."""
-
-    inlines = [FileInline]
-    list_display = ("title", "event", "start_at", "end_at", "visibility")
-    list_filter = ("visibility", "event")
-    search_fields = ("title", "event__title")
-    readonly_fields = ("uuid", "invite_code", "created_at", "updated_at")
-    fieldsets = (
-        (None, {"fields": ("event", "title", "program", "start_at", "end_at", "visibility", "invite_code")}),
-        ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
+    fields = ("uuid", "title", "start_at", "end_at", "visibility", "invite_code", "program")
+    readonly_fields = (
+        "uuid",
+        "invite_code",
     )
+
+    inlines = [SessionFileInline]
 
 
 class EventForm(forms.ModelForm):
@@ -113,59 +114,90 @@ class EventForm(forms.ModelForm):
 
 
 @admin.register(Event)
-class EventAdmin(admin.ModelAdmin):
+class EventAdmin(ModelAdmin):
     """Admin interface for Event entries with registration reports."""
 
     form = EventForm
     inlines = [SessionInline]
-    list_display = ("title", "type", "start_date", "end_date", "is_open", "registration_summary", "location_display")
+    list_display = (
+        "title",
+        "type",
+        "start_date",
+        "end_date",
+        "registration_open_display",
+        "registration_summary",
+        "location_display",
+    )
     list_filter = ("type", "is_open")
     search_fields = ("title",)
     readonly_fields = (
         "uuid",
         "created_at",
         "updated_at",
-        "registration_stats",
-        "export_links",
-        "session_files_overview",
     )
     date_hierarchy = "start_date"
-    actions = [
-        "notify_documents_available_action",
-        "export_registrations_action",
-        "export_sessions_action",
-        "export_full_action",
+    actions = ["notify_documents_available_action"]
+    actions_detail = [
+        "view_registrations_action",
+        {
+            "title": "Notify",
+            "icon": "forward_to_inbox",
+            "items": [
+                "notify_documents_available_detail_action",
+            ],
+        },
+        {
+            "title": "Export",
+            "icon": "file_export",
+            "items": [
+                "export_registrations_action",
+                "export_sessions_action",
+                "export_full_action",
+            ],
+        },
     ]
+
     fieldsets = (
-        (None, {"fields": ("type", "title", "summary", "description")}),
-        ("Schedule", {"fields": ("start_date", "end_date")}),
-        ("Location", {"fields": ("place", "external_url", "external_location")}),
-        ("Registration", {"fields": ("is_open", "registration_deadline", "max_participants")}),
+        (
+            None,
+            {
+                "fields": ["uuid", "type", "title", "description", "summary"],
+            },
+        ),
+        (
+            None,
+            {
+                "fields": ["start_date", "end_date", "place", "external_url", "external_location"],
+            },
+        ),
+        (
+            "Registration",
+            {
+                "classes": ["tab"],
+                "fields": ["is_open", "registration_deadline", "fee_early_deadline", "max_participants"],
+            },
+        ),
         (
             "Fees",
             {
-                "fields": (
-                    ("fee_regular", "fee_student", "fee_currency"),
-                    ("fee_early_deadline", "fee_early_regular", "fee_early_student"),
-                )
+                "classes": ["tab"],
+                "fields": ["fee_regular", "fee_student", "fee_early_regular", "fee_early_student"],
             },
         ),
-        (
-            "Reports",
-            {
-                "fields": ("registration_stats", "export_links"),
-                "description": "Registration overview and downloadable reports.",
-            },
-        ),
-        (
-            "Session Files",
-            {
-                "fields": ("session_files_overview",),
-                "description": "Quick links to each session with its current file count.",
-            },
-        ),
-        ("Metadata", {"fields": ("uuid", "created_at", "updated_at"), "classes": ("collapse",)}),
+        metadata_tab,
     )
+
+    @admin.display(description="Registration open", boolean=True, ordering="is_open")
+    def registration_open_display(self, obj: Event) -> bool:
+        """Show whether registration is actually accepting submissions right now.
+
+        Unlike the raw ``is_open`` toggle, this factors in the registration
+        deadline and the event's end date.
+
+        :param obj: The event instance.
+        :returns: True if registration is currently open.
+        """
+        return obj.is_registration_open
 
     @admin.display(description="Registrations")
     def registration_summary(self, obj: Event) -> str:
@@ -183,109 +215,45 @@ class EventAdmin(admin.ModelAdmin):
             label += f" (max {obj.max_participants})"
         return label
 
-    @admin.display(description="Registration overview")
-    def registration_stats(self, obj: Event) -> str:
-        """Show registration statistics on the change form.
+    @admin.display(description="Location", ordering="place")
+    def location_display(self, obj: Event) -> str:
+        """Show the event location, linking to the venue admin page when set.
 
         :param obj: The event instance.
-        :returns: HTML summary of registration data.
+        :returns: HTML link to the venue, or plain location text.
         """
-        if not obj.pk:
-            return "Save the event first to see registration data."
+        if obj.place_id:
+            url = reverse("admin:reveng_ai_place_change", args=[obj.place_id])
+            return mark_safe(f'<a href="{url}">{obj.place}</a>')
+        return obj.location_display
 
-        total = obj.registrations.count()
-        if total == 0:
-            return "No registrations yet."
+    @action(description="Registrations", icon="group")
+    def view_registrations_action(self, request: HttpRequest, object_id: int) -> HttpResponseRedirect:
+        """Redirect to the Registration changelist, pre-filtered to this event.
 
-        confirmed = obj.registrations.filter(is_confirmed=True, has_spot=True).count()
-        pending = obj.registrations.filter(is_confirmed=False).count()
-        waitlisted = obj.registrations.filter(has_spot=False).count()
+        Shown as a button at the top of the change form, next to "View on
+        site". The changelist has working filters (confirmed, has_spot) and
+        search, unlike an embedded Unfold dataset tab, which disables filters.
 
-        lines = [f"<strong>{total}</strong> total registrations"]
-        lines.append(f"<strong>{confirmed}</strong> confirmed")
-        if pending:
-            lines.append(f"<strong>{pending}</strong> pending confirmation")
-        if waitlisted:
-            lines.append(f"<strong>{waitlisted}</strong> on waiting list")
-        if obj.has_participant_limit:
-            spots = obj.available_spots
-            lines.append(f"<strong>{spots}</strong> spots remaining (max {obj.max_participants})")
-
-        return mark_safe("<br>".join(lines))
-
-    @admin.display(description="Download reports")
-    def export_links(self, obj: Event) -> str:
-        """Show download links for Excel reports.
-
-        :param obj: The event instance.
-        :returns: HTML with download links.
+        :param request: The HTTP request.
+        :param object_id: The selected event ID.
+        :returns: Redirect to the filtered registrations changelist.
         """
-        if not obj.pk:
-            return "Save the event first."
+        url = reverse("admin:reveng_ai_registration_changelist")
+        return HttpResponseRedirect(f"{url}?event__id__exact={object_id}")
 
-        if obj.registrations.count() == 0:
-            return "No registrations to export."
-
-        base = reverse("admin:reveng_ai_event_changelist")
-        links = [
-            f'<a href="{base}{obj.pk}/export/registrations/">&#x1f4cb; Registrations</a>',
-            f'<a href="{base}{obj.pk}/export/sessions/">&#x1f4c5; Sessions</a>',
-            f'<a href="{base}{obj.pk}/export/full/">&#x1f4e6; Full report</a>',
-        ]
-        return mark_safe("&nbsp;&nbsp;|&nbsp;&nbsp;".join(links))
-
-    @admin.display(description="Session files")
-    def session_files_overview(self, obj: Event) -> str:
-        """Show per-session file counts with links to session admin pages.
-
-        :param obj: The event instance.
-        :returns: HTML list of sessions and file counts.
-        """
-        if not obj.pk:
-            return "Save the event first."
-
-        sessions = list(obj.sessions.all())
-        if not sessions:
-            return "No sessions yet."
-
-        content_type = ContentType.objects.get_for_model(Session)
-        file_counts: dict[int, int] = {session.pk: 0 for session in sessions}
-        rows = (
-            File.objects.filter(content_type=content_type, object_id__in=[session.pk for session in sessions])
-            .values("object_id")
-            .order_by()
-            .annotate(total=Count("id"))
-        )
-        for row in rows:
-            file_counts[row["object_id"]] = row["total"]
-
-        links = []
-        for session in sessions:
-            url = reverse("admin:reveng_ai_session_change", args=[session.pk])
-            count = file_counts.get(session.pk, 0)
-            label = f"{session.title} ({count} file{'s' if count != 1 else ''})"
-            links.append(f'<a href="{url}">{label}</a>')
-
-        return mark_safe("<br>".join(links))
-
-    def _export_action(
-        self, request: HttpRequest, queryset: QuerySet[Event], report_class: type
-    ) -> HttpResponse | None:
+    def _export_action(self, request: HttpRequest, object_id: int, report_class: type) -> HttpResponse | None:
         """Shared logic for export admin actions.
 
         Only works for a single selected event. Shows an error message
         when multiple events are selected or when there are no registrations.
 
         :param request: The HTTP request.
-        :param queryset: The selected events.
+        :param object_id: The selected event ID.
         :param report_class: The report class to instantiate.
         :returns: Excel file response, or None on error.
         """
-        if queryset.count() != 1:
-            self.message_user(request, "Please select exactly one event to export.", messages.WARNING)
-            return None
-
-        event = queryset.prefetch_related("sessions", "registrations").first()
+        event = Event.objects.prefetch_related("sessions", "registrations").get(pk=object_id)
 
         if event.registrations.count() == 0:
             self.message_user(request, f'No registrations to export for "{event.title}".', messages.WARNING)
@@ -293,19 +261,67 @@ class EventAdmin(admin.ModelAdmin):
 
         return report_class(event).to_response()
 
-    @admin.action(description="Notify participants: documents available")
-    def notify_documents_available_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> None:
-        """Send a documents-available email to confirmed participants.
+    @action(description="Registrations report")
+    def export_registrations_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+        """Admin action to download the registrations report.
 
         :param request: The HTTP request.
-        :param queryset: The selected events.
+        :param object_id: The selected event ID.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, object_id, EventRegistrationsReport)
+
+    @action(description="Sessions report")
+    def export_sessions_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+        """Admin action to download the per-session report.
+
+        :param request: The HTTP request.
+        :param object_id: The selected event ID.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, object_id, EventSessionsReport)
+
+    @action(description="Full report")
+    def export_full_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+        """Admin action to download the combined report.
+
+        :param request: The HTTP request.
+        :param object_id: The selected event ID.
+        :returns: Excel file response, or None on error.
+        """
+        return self._export_action(request, object_id, EventFullReport)
+
+    def _notify_documents_available(self, request: HttpRequest, queryset: QuerySet[Event]) -> int:
+        """Send documents-available emails to confirmed, spot-holding registrants.
+
+        :param request: The HTTP request.
+        :param queryset: The events whose confirmed participants should be notified.
+        :returns: Number of emails sent.
         """
         total_sent = 0
+
         for event in queryset.prefetch_related("registrations"):
             recipients = event.registrations.filter(is_confirmed=True, has_spot=True)
             for registration in recipients:
                 send_registration_documents_available(registration, request)
                 total_sent += 1
+
+        return total_sent
+
+    @action(description="Notify participants: documents available", icon="forward_to_inbox")
+    def notify_documents_available_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> None:
+        """Bulk-notify confirmed participants across the selected events.
+
+        Reached via the classic checkbox multi-select on the changelist -
+        Unfold's dialog confirmation doesn't work with that flow (only with
+        actions_detail/actions_row/actions_list), so this has no dialog.
+        See ``notify_documents_available_detail_action`` for the single-event,
+        dialog-confirmed equivalent.
+
+        :param request: The HTTP request.
+        :param queryset: The selected events.
+        """
+        total_sent = self._notify_documents_available(request, queryset)
 
         if total_sent == 0:
             self.message_user(request, "No confirmed participants to notify.", messages.WARNING)
@@ -313,35 +329,33 @@ class EventAdmin(admin.ModelAdmin):
 
         self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
 
-    @admin.action(description="Export registrations (Excel)")
-    def export_registrations_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
-        """Admin action to download the registrations report.
+    @action(
+        description="Documents available",
+        dialog=ActionDialog(
+            title="Send documents-available email",
+            description=("This emails every confirmed participant with a spot for this event. This cannot be undone."),
+            form_class=None,
+            form_submit_text="Send emails",
+        ),
+    )
+    def notify_documents_available_detail_action(
+        self, request: HttpRequest, form: BaseDialogForm, object_id: int
+    ) -> HttpResponseRedirect:
+        """Notify this event's confirmed participants. Shown as a button on the change form.
 
         :param request: The HTTP request.
-        :param queryset: The selected events.
-        :returns: Excel file response, or None on error.
+        :param form: The confirmation dialog form.
+        :param object_id: The selected event ID.
+        :returns: Redirect back to the event change page.
         """
-        return self._export_action(request, queryset, EventRegistrationsReport)
+        total_sent = self._notify_documents_available(request, Event.objects.filter(pk=object_id))
 
-    @admin.action(description="Export sessions (Excel)")
-    def export_sessions_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
-        """Admin action to download the per-session report.
+        if total_sent == 0:
+            self.message_user(request, "No confirmed participants to notify.", messages.WARNING)
+        else:
+            self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
 
-        :param request: The HTTP request.
-        :param queryset: The selected events.
-        :returns: Excel file response, or None on error.
-        """
-        return self._export_action(request, queryset, EventSessionsReport)
-
-    @admin.action(description="Export full report (Excel)")
-    def export_full_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> HttpResponse | None:
-        """Admin action to download the combined report.
-
-        :param request: The HTTP request.
-        :param queryset: The selected events.
-        :returns: Excel file response, or None on error.
-        """
-        return self._export_action(request, queryset, EventFullReport)
+        return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
 
     def get_urls(self) -> list:
         """Add custom export URLs to the admin.

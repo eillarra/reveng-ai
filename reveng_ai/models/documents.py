@@ -42,8 +42,6 @@ class Folder(FilesMixin, BaseModel):
 
     class Meta:
         ordering = ["name"]
-        verbose_name = "folder"
-        verbose_name_plural = "folders"
 
     def __str__(self) -> str:
         if self.parent_id:

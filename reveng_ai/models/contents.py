@@ -17,11 +17,9 @@ class Content(BaseModel):
 
     class Meta:
         ordering = ["key"]
-        verbose_name = "web › content"
-        verbose_name_plural = "web › contents"
 
     def __str__(self) -> str:
-        return self.key
+        return str(self.key)
 
 
 def get_contents(key_prefix: str) -> dict[str, dict[str, str]]:
@@ -67,11 +65,10 @@ class Post(FilesMixin, VideosMixin, BaseModel):
 
     class Meta:
         ordering = ["-published_at"]
-        verbose_name = "post"
-        verbose_name_plural = "posts"
+        verbose_name = "blog post"
 
     def __str__(self) -> str:
-        return self.title
+        return str(self.title)
 
     def get_permanent_id_url(self) -> str:
         """Return the stable, PK-only URL used as schema.org @id.

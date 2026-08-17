@@ -1,0 +1,187 @@
+"""Smoke tests for the Unfold-based Django admin: pages render without template errors."""
+
+from datetime import date, timedelta
+
+import pytest
+from django.core import mail
+
+from tests import EmailTemplateFactory, EventFactory, PlaceFactory, PostFactory, RegistrationFactory
+
+
+@pytest.mark.django_db
+class TestAdminSmoke:
+    """Behavioural smoke tests catching admin template/config errors that unit tests miss."""
+
+    def test_dashboard_renders(self, admin_client):
+        response = admin_client.get("/admin/")
+        assert response.status_code == 200
+
+    def test_event_change_form_renders_with_registrations_button(self, admin_client):
+        event = EventFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/change/")
+
+        assert response.status_code == 200
+        assert b"Registrations" in response.content
+        assert b"Notify" in response.content
+        assert b"Documents available" in response.content
+
+    def test_view_registrations_action_redirects_to_filtered_changelist(self, admin_client):
+        event = EventFactory.create()
+        registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/view_registrations_action/")
+        assert response.status_code == 302
+        assert f"event__id__exact={event.pk}" in response.url
+
+        response = admin_client.get(response.url)
+        assert response.status_code == 200
+        assert registration.email in response.content.decode()
+
+    def test_notify_action_via_bulk_select_sends_email(self, admin_client, email_templates):
+        """Guard against Unfold's ``dialog=`` wrapper breaking classic checkbox bulk actions.
+
+        A dialog-decorated action renders a confirmation fragment instead of
+        running when submitted through the classic multi-select "Run" button,
+        since that flow never supplies the dialog's confirmation POST data.
+        """
+        event = EventFactory.create()
+        registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+
+        response = admin_client.post(
+            "/admin/reveng_ai/event/",
+            {
+                "action": "notify_documents_available_action",
+                "_selected_action": [str(event.pk)],
+                "index": "0",
+            },
+        )
+
+        assert response.status_code == 302
+        assert len(mail.outbox) == 1
+        assert registration.email in mail.outbox[0].to
+
+    def test_notify_detail_action_requires_dialog_confirmation(self, admin_client, email_templates):
+        """The header-button version, reachable from the Event change form."""
+        event = EventFactory.create()
+        registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        url = f"/admin/reveng_ai/event/{event.pk}/notify_documents_available_detail_action/"
+
+        response = admin_client.get(url)
+        assert response.status_code == 200
+        assert len(mail.outbox) == 0
+
+        response = admin_client.post(url, {"_form_submitted": "True"})
+        assert response.status_code == 302
+        assert response.url == f"/admin/reveng_ai/event/{event.pk}/change/"
+        assert len(mail.outbox) == 1
+        assert registration.email in mail.outbox[0].to
+
+    def test_registration_changelist_links_to_event(self, admin_client):
+        event = EventFactory.create()
+        RegistrationFactory.create(event=event)
+
+        response = admin_client.get("/admin/reveng_ai/registration/")
+
+        assert response.status_code == 200
+        assert f'href="/admin/reveng_ai/event/{event.pk}/change/"' in response.content.decode()
+
+    def test_event_changelist_links_to_venue(self, admin_client):
+        place = PlaceFactory.create()
+        EventFactory.create(place=place)
+
+        response = admin_client.get("/admin/reveng_ai/event/")
+
+        assert response.status_code == 200
+        assert f'href="/admin/reveng_ai/place/{place.pk}/change/"' in response.content.decode()
+
+    def test_registration_change_form_renders(self, admin_client):
+        registration = RegistrationFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/registration/{registration.pk}/change/")
+
+        assert response.status_code == 200
+
+    def test_post_change_form_renders_with_sortable_file_inline(self, admin_client):
+        post = PostFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/post/{post.pk}/change/")
+
+        assert response.status_code == 200
+
+    def test_email_template_change_form_has_no_markdown_preview(self, admin_client):
+        email_template = EmailTemplateFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/emailtemplate/{email_template.pk}/change/")
+
+        assert response.status_code == 200
+        assert b"md-preview" not in response.content
+
+    def test_event_changelist_shows_computed_registration_status(self, admin_client):
+        """The list shows the real, deadline-aware status, not just the raw is_open toggle."""
+        still_open = EventFactory.create(
+            is_open=True,
+            start_date=date.today() + timedelta(days=5),
+            end_date=date.today() + timedelta(days=6),
+            registration_deadline=None,
+        )
+        closed_by_end_date = EventFactory.create(
+            is_open=True,
+            start_date=date.today() - timedelta(days=10),
+            end_date=date.today() - timedelta(days=9),
+            registration_deadline=None,
+        )
+        assert still_open.is_registration_open is True
+        assert closed_by_end_date.is_registration_open is False
+
+        response = admin_client.get("/admin/reveng_ai/event/")
+
+        body = response.content.decode()
+
+        def status_near(title: str) -> str:
+            start = body.find("field-registration_open_display", body.find(title))
+            return body[start : start + 600]
+
+        assert 'title="True"' in status_near(still_open.title)
+        assert 'title="False"' in status_near(closed_by_end_date.title)
+
+
+@pytest.mark.django_db
+class TestChangelistTabs:
+    """Tests for the UNFOLD["TABS"] shortcut filters configured in settings/base.py."""
+
+    def test_event_upcoming_tab_excludes_past_events(self, admin_client):
+        upcoming = EventFactory.create(start_date=date.today() + timedelta(days=10))
+        past = EventFactory.create(start_date=date.today() - timedelta(days=10))
+
+        response = admin_client.get("/admin/reveng_ai/event/", {"start_date__gte": date.today().isoformat()})
+
+        body = response.content.decode()
+        assert upcoming.title in body
+        assert past.title not in body
+
+    def test_event_past_tab_excludes_upcoming_events(self, admin_client):
+        upcoming = EventFactory.create(start_date=date.today() + timedelta(days=10))
+        past = EventFactory.create(start_date=date.today() - timedelta(days=10))
+
+        response = admin_client.get("/admin/reveng_ai/event/", {"start_date__lt": date.today().isoformat()})
+
+        body = response.content.decode()
+        assert past.title in body
+        assert upcoming.title not in body
+
+    def test_registration_confirmed_tab_preserves_event_filter(self, admin_client):
+        event = EventFactory.create()
+        confirmed = RegistrationFactory.create(event=event, is_confirmed=True, name="Confirmed Person")
+        pending = RegistrationFactory.create(event=event, is_confirmed=False, name="Pending Person")
+        other_event_confirmed = RegistrationFactory.create(is_confirmed=True, name="Other Event Person")
+
+        response = admin_client.get(
+            "/admin/reveng_ai/registration/",
+            {"event__id__exact": str(event.pk), "is_confirmed__exact": "1"},
+        )
+
+        body = response.content.decode()
+        assert confirmed.name in body
+        assert pending.name not in body
+        assert other_event_confirmed.name not in body

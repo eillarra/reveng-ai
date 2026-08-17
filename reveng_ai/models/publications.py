@@ -37,8 +37,6 @@ class Publication(CommentsMixin, FilesMixin, BaseModel):
 
     class Meta:
         ordering = ["-year", "title"]
-        verbose_name = "publication"
-        verbose_name_plural = "publications"
 
     def __str__(self) -> str:
         return f"{self.title} ({self.year})" if self.year else self.title

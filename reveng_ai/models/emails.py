@@ -32,7 +32,6 @@ class EmailTemplate(models.Model):
     class Meta:
         ordering = ["code"]
         verbose_name = "email template"
-        verbose_name_plural = "email templates"
 
     def __str__(self) -> str:
         return self.code
