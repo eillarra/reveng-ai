@@ -12,6 +12,7 @@ dependencies = [
   "django-allauth[socialaccount]",
   "django-for-agents",
   "django-storages[s3]",
+  "django-unfold",
   "gunicorn",
   "huey",
   "ical",

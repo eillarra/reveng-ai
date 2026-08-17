@@ -32,7 +32,10 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 CSRF_USE_SESSIONS = True
 
-# S3 storage
+
+# https://docs.djangoproject.com/en/dev/ref/settings/#storages
+# https://django-storages.readthedocs.io/en/latest/
+
 AWS_S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
 AWS_ACCESS_KEY_ID = os.environ.get("S3_ACCESS_KEY")
 AWS_SECRET_ACCESS_KEY = os.environ.get("S3_SECRET_KEY")
@@ -47,6 +50,10 @@ STORAGES = {
 }
 
 
+# https://docs.sentry.io/platforms/python/guides/django/
+# https://github.com/getsentry/sentry-python/issues/149#issuecomment-1056642777
+
+
 def before_send(event, hint):
     """Filter out noisy exceptions from Sentry."""
     if "exc_info" in hint:
@@ -57,7 +64,7 @@ def before_send(event, hint):
     return event
 
 
-sentry_sdk.init(
+sentry_sdk.init(  # pyright: ignore[reportUnusedCallResult]
     dsn=os.environ.get("SENTRY_DJANGO_DSN", None),
     release=os.environ.get("GIT_REV", None),
     environment=os.environ.get("DJANGO_ENV", "production"),
@@ -72,7 +79,9 @@ sentry_sdk.init(
     send_default_pii=False,
 )
 
-# Redis cache
+
+# https://docs.djangoproject.com/en/dev/topics/cache/
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
@@ -83,7 +92,27 @@ CACHES = {
         "LOCATION": "django-staticfiles",
     },
 }
+
 CACHE_MIDDLEWARE_SECONDS = 30
+USE_ETAGS = True
+
+
+# https://docs.djangoproject.com/en/dev/topics/email/
+
+DEFAULT_FROM_EMAIL = "RevEngAI <no-reply@ugent.be>"
+SERVER_EMAIL = "no-reply@ugent.be"
+EMAIL_SUBJECT_PREFIX = "[RevEngAI] "
+
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": "smtprelay.ugent.be",
+            "port": 25,
+        },
+    },
+}
+
 
 # https://huey.readthedocs.io/en/latest/django.html
 
@@ -96,12 +125,19 @@ HUEY = {
     },
 }
 
-# Email via UGent SMTP relay
-DEFAULT_FROM_EMAIL = "RevEngAI <no-reply@ugent.be>"
-SERVER_EMAIL = "no-reply@ugent.be"
-EMAIL_SUBJECT_PREFIX = "[RevEngAI] "
-EMAIL_HOST = "smtprelay.ugent.be"
-EMAIL_PORT = 25
+
+# https://github.com/MrBin99/django-vite
+
+
+def immutable_file_test(_path: str, url: str) -> re.Match[str] | None:
+    """Test if a file is immutable based on hash in filename."""
+    return re.match(r"^.+\.[0-9a-f]{8,12}\..+$", url)
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = immutable_file_test
+
+
+# https://docs.djangoproject.com/en/dev/topics/logging/
 
 LOGGING = {
     "version": 1,
@@ -111,11 +147,3 @@ LOGGING = {
         "django.security.DisallowedHost": {"handlers": ["null"], "propagate": False},
     },
 }
-
-
-def immutable_file_test(path, url):
-    """Test if a file is immutable based on hash in filename."""
-    return re.match(r"^.+\.[0-9a-f]{8,12}\..+$", url)
-
-
-WHITENOISE_IMMUTABLE_FILE_TEST = immutable_file_test

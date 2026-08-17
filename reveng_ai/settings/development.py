@@ -12,8 +12,8 @@ INTERNAL_IPS = ("127.0.0.1",)
 try:
     import debug_toolbar  # noqa: F401
 
-    INSTALLED_APPS += ("debug_toolbar",)  # noqa: F405
-    MIDDLEWARE += ("debug_toolbar.middleware.DebugToolbarMiddleware",)  # noqa: F405
+    INSTALLED_APPS = [*INSTALLED_APPS, "debug_toolbar"]  # noqa: F405
+    MIDDLEWARE = [*MIDDLEWARE, "debug_toolbar.middleware.DebugToolbarMiddleware"]  # noqa: F405
 except ModuleNotFoundError:
     pass
 
@@ -21,8 +21,6 @@ CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"},
 }
 CACHE_MIDDLEWARE_SECONDS = 20
-
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 AWS_S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
 AWS_ACCESS_KEY_ID = os.environ.get("S3_ACCESS_KEY")
@@ -43,3 +41,11 @@ if USE_S3_MEDIA:
         "default": {"BACKEND": "reveng_ai.services.s3.S3Storage"},
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
     }
+
+# https://docs.djangoproject.com/en/dev/topics/email/
+
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
