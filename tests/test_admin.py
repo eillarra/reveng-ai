@@ -26,6 +26,20 @@ class TestAdminSmoke:
         assert b"Notify" in response.content
         assert b"Documents available" in response.content
 
+    def test_event_change_form_is_multipart(self, admin_client):
+        """Guard against Unfold missing FileFields nested under SessionInline -> SessionFileInline.
+
+        Unfold's multipart detection only inspects direct inlines, so a form
+        without an explicit ``is_multipart`` override renders without
+        ``enctype="multipart/form-data"``, silently dropping any file the
+        user attaches to a session. See django-unfold#1960.
+        """
+        event = EventFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/change/")
+
+        assert b'enctype="multipart/form-data"' in response.content
+
     def test_view_registrations_action_redirects_to_filtered_changelist(self, admin_client):
         event = EventFactory.create()
         registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
