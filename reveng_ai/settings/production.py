@@ -10,6 +10,8 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 
+from reveng_ai.services.s3 import S3_CLIENT_CONFIG
+
 from .base import *  # noqa: F401, F403
 
 
@@ -43,6 +45,7 @@ AWS_STORAGE_BUCKET_NAME = os.environ.get("S3_BUCKET_NAME")
 AWS_S3_REGION_NAME = os.environ.get("S3_REGION_NAME", "eu-west-1")
 AWS_QUERYSTRING_AUTH = False
 AWS_IS_GZIPPED = True
+AWS_S3_CLIENT_CONFIG = S3_CLIENT_CONFIG
 
 STORAGES = {
     "default": {"BACKEND": "reveng_ai.services.s3.S3Storage"},

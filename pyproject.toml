@@ -24,9 +24,6 @@ dependencies = [
   "requests",
   "sentry-sdk[django]",
   "whitenoise",
-  # this seems to be the latest valid version for UGent S3
-  "boto3~=1.35.0",
-  "botocore~=1.35.0",
 ]
 
 [dependency-groups]
