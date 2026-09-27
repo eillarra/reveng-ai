@@ -32,7 +32,7 @@ A `./run` wrapper exists. **All project commands must be prefixed with `./run`**
 
 ## Commit conventions
 
-Conventional Commits. Short form: `feat: ...`, `fix: ...`, `docs: ...`, `refactor: ...`, `test: ...`, `chore: ...`, `perf: ...`.
+Conventional Commits. Short form: `feat: ...`, `fix: ...`, `docs: ...`, `refactor: ...`, `test: ...`, `chore: ...`, `perf: ...`. No attribution trailers.
 Optional scope: `type(scope): description` (e.g. `fix(events): handle missing registration id`).
 Imperative mood, lowercase, no trailing period.
 Breaking change: `feat!: ...` or a `BREAKING CHANGE:` footer.
