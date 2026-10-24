@@ -112,17 +112,6 @@ class EventForm(forms.ModelForm):
             instance.save()
         return instance
 
-    def is_multipart(self) -> bool:
-        """Force multipart encoding.
-
-        Unfold only checks direct inlines for file fields, missing the
-        FileField nested under SessionInline -> SessionFileInline. Without
-        this, the change form renders without enctype="multipart/form-data"
-        and browsers silently drop uploaded files.
-        See https://github.com/unfoldadmin/django-unfold/issues/1960.
-        """
-        return True
-
 
 @admin.register(Event)
 class EventAdmin(ModelAdmin):
