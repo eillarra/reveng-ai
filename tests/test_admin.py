@@ -1,11 +1,20 @@
 """Smoke tests for the Unfold-based Django admin: pages render without template errors."""
 
 from datetime import date, timedelta
+from io import BytesIO
 
 import pytest
 from django.core import mail
+from openpyxl import load_workbook
 
-from tests import EmailTemplateFactory, EventFactory, PlaceFactory, PostFactory, RegistrationFactory
+from tests import (
+    EmailTemplateFactory,
+    EventFactory,
+    PlaceFactory,
+    PostFactory,
+    RegistrationFactory,
+    SessionFactory,
+)
 
 
 @pytest.mark.django_db
@@ -118,17 +127,27 @@ class TestAdminSmoke:
         assert response.status_code == 200
 
     @pytest.mark.parametrize(
-        "action_name",
-        ["export_registrations_action", "export_sessions_action", "export_full_action"],
+        ("action_name", "expected_sheets"),
+        [
+            ("export_registrations_action", ["Registrations"]),
+            ("export_sessions_action", ["Morning Session"]),
+            ("export_full_action", ["Registrations", "Morning Session"]),
+        ],
     )
-    def test_export_actions_return_excel(self, admin_client, action_name):
+    def test_export_actions_return_excel(self, admin_client, action_name, expected_sheets):
         event = EventFactory.create()
-        RegistrationFactory.create(event=event, name="Test User")
+        registration = RegistrationFactory.create(event=event, name="Test User")
+        session = SessionFactory.create(event=event, title="Morning Session")
+        registration.sessions.add(session)
 
         response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/{action_name}/")
 
         assert response.status_code == 200
         assert response["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        sheetnames = load_workbook(BytesIO(response.content)).sheetnames
+        assert len(sheetnames) == len(expected_sheets)
+        for expected, actual in zip(expected_sheets, sheetnames, strict=True):
+            assert actual.startswith(expected)
 
     def test_export_actions_require_staff(self, client):
         event = EventFactory.create()
