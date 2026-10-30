@@ -9,7 +9,7 @@ Canonical source of truth for AI coding agents in this repo. `CLAUDE.md` and `.g
 
 ## Stack
 
-- **Backend**: Django 6 (class-based views, no DRF), Python 3.14, uv. Server-rendered site — no JSON API.
+- **Backend**: Django 6 (class-based views, no DRF), Python 3.15, uv. Server-rendered site — no JSON API.
 - **Jobs**: huey (`reveng_ai/tasks/`), Redis-backed.
 - **DB**: MySQL in production (`mysqlclient`), SQLite in-memory in tests.
 - **Storage / Auth / Admin**: S3 via django-storages + boto3; django-allauth (Microsoft / UGent OAuth2); Unfold.
