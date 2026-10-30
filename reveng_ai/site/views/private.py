@@ -12,9 +12,38 @@ from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
-from reveng_ai.models import Event, File, Folder, Session
+from reveng_ai.models import Event, File, Folder, Session, User
 
 from .base import WebView
+
+
+def _folder_is_accessible(folder: Folder, user: User) -> bool:
+    """Check whether a folder is visible for the given user.
+
+    :param folder: Folder candidate.
+    :param user: Requesting user.
+    :returns: True when the user may browse this folder.
+    """
+    if folder.is_public:
+        return True
+
+    group_ids = list(folder.allowed_groups.values_list("id", flat=True))
+    if not group_ids:
+        return False
+
+    return bool(user.groups.filter(id__in=group_ids).exists())
+
+
+def _set_display_metadata(file_obj: File) -> None:
+    """Attach template-facing display name and size to a file.
+
+    :param file_obj: The file to annotate in place.
+    """
+    file_obj.display_name = file_obj.label or file_obj.file.name.split("/")[-1]
+    try:
+        file_obj.display_size = filesizeformat(file_obj.file.size)
+    except Exception:
+        file_obj.display_size = "size unavailable"
 
 
 class PrivateAreaView(LoginRequiredMixin, WebView):
@@ -29,23 +58,6 @@ class PrivateAreaView(LoginRequiredMixin, WebView):
         """Disable cache for user-specific private content."""
         return super().dispatch(request, *args, **kwargs)
 
-    @staticmethod
-    def _folder_is_accessible(folder: Folder, user: object) -> bool:
-        """Check whether a folder is visible for the given user.
-
-        :param folder: Folder candidate.
-        :param user: Requesting user.
-        :returns: True when the user may browse this folder.
-        """
-        if folder.is_public:
-            return True
-
-        group_ids = list(folder.allowed_groups.values_list("id", flat=True))
-        if not group_ids:
-            return False
-
-        return bool(user.groups.filter(id__in=group_ids).exists())
-
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the private area landing page.
 
@@ -53,7 +65,7 @@ class PrivateAreaView(LoginRequiredMixin, WebView):
         :returns: Rendered page containing top-level folders.
         """
         root_folders = Folder.objects.filter(parent__isnull=True).prefetch_related("allowed_groups")
-        visible_folders = [folder for folder in root_folders if self._folder_is_accessible(folder, request.user)]
+        visible_folders = [folder for folder in root_folders if _folder_is_accessible(folder, request.user)]
         document_entries = [
             {"name": folder.name, "url": reverse("private_folder", kwargs={"uuid": folder.uuid})}
             for folder in visible_folders
@@ -76,33 +88,16 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         return super().dispatch(request, *args, **kwargs)
 
     @staticmethod
-    def _folder_is_accessible(folder: Folder, user: object) -> bool:
-        """Check whether a folder is visible for the given user.
-
-        :param folder: Folder candidate.
-        :param user: Requesting user.
-        :returns: True when the user may browse this folder.
-        """
-        if folder.is_public:
-            return True
-
-        group_ids = list(folder.allowed_groups.values_list("id", flat=True))
-        if not group_ids:
-            return False
-
-        return bool(user.groups.filter(id__in=group_ids).exists())
-
-    @staticmethod
-    def _visible_folders(folders: Iterable[Folder], user: object) -> list[Folder]:
+    def _visible_folders(folders: Iterable[Folder], user: User) -> list[Folder]:
         """Filter a collection of folders to only visible ones.
 
         :param folders: Candidate folders.
         :param user: Requesting user.
         :returns: List of visible folders.
         """
-        return [folder for folder in folders if PrivateFolderView._folder_is_accessible(folder, user)]
+        return [folder for folder in folders if _folder_is_accessible(folder, user)]
 
-    def _breadcrumbs(self, folder: Folder, user: object) -> list[Folder]:
+    def _breadcrumbs(self, folder: Folder, user: User) -> list[Folder]:
         """Build a parent-first breadcrumb chain for the current folder.
 
         :param folder: Current folder.
@@ -113,7 +108,7 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         current: Folder | None = folder
 
         while current is not None:
-            if self._folder_is_accessible(current, user):
+            if _folder_is_accessible(current, user):
                 chain.append(current)
             current = current.parent
 
@@ -132,7 +127,7 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
             Folder.objects.prefetch_related("allowed_groups", "subfolders", "rel_files"), uuid=uuid
         )
 
-        if not self._folder_is_accessible(folder, request.user):
+        if not _folder_is_accessible(folder, request.user):
             raise PermissionDenied("You do not have permission to access this folder.")
 
         subfolders = sorted(
@@ -142,13 +137,9 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         files = [file_obj for file_obj in folder.rel_files.all() if file_obj.is_accessible_by_user(request.user)]
 
         for file_obj in files:
-            file_obj.display_name = file_obj.label or file_obj.file.name.split("/")[-1]
-            try:
-                file_obj.display_size = filesizeformat(file_obj.file.size)
-            except Exception:
-                file_obj.display_size = "size unavailable"
+            _set_display_metadata(file_obj)
 
-        files.sort(key=lambda item: (item.display_name.lower(), item.updated_at), reverse=False)
+        files.sort(key=lambda item: (item.display_name.lower(), item.updated_at))
 
         return self.render(
             request,
@@ -220,19 +211,16 @@ class PrivateEventFilesView(LoginRequiredMixin, WebView):
             if not file_obj.is_accessible_by_user(request.user):
                 continue
 
-            file_obj.display_name = file_obj.label or file_obj.file.name.split("/")[-1]
-            try:
-                file_obj.display_size = filesizeformat(file_obj.file.size)
-            except Exception:
-                file_obj.display_size = "size unavailable"
-
+            _set_display_metadata(file_obj)
             files_by_session_id.setdefault(file_obj.object_id, []).append(file_obj)
 
         session_file_groups: list[dict[str, object]] = []
         for session in sessions:
             session_files = files_by_session_id.get(session.pk, [])
-            session_files.sort(key=lambda item: (item.display_name.lower(), item.updated_at), reverse=False)
-            if session_files:
-                session_file_groups.append({"session": session, "files": session_files})
+            if not session_files:
+                continue
+
+            session_files.sort(key=lambda item: (item.display_name.lower(), item.updated_at))
+            session_file_groups.append({"session": session, "files": session_files})
 
         return self.render(request, {"event": event, "session_file_groups": session_file_groups})

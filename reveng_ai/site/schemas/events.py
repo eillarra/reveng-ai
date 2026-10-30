@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from reveng_ai.models import Event
 
@@ -12,7 +13,7 @@ from .base import BaseSchemaSerializer
 class EventSchema(BaseSchemaSerializer):
     """Generates the JSON-LD schema graph for an event detail page."""
 
-    def __init__(self, request, event: Event) -> None:
+    def __init__(self, request: HttpRequest, event: Event) -> None:
         super().__init__(request)
         self.event = event
 

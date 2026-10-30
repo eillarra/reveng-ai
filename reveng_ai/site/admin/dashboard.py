@@ -1,5 +1,6 @@
 """Custom Unfold admin dashboard: project KPIs and upcoming events."""
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
@@ -36,7 +37,7 @@ def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[st
     return context
 
 
-def _upcoming_events_table(events: list[Event]) -> dict[str, Any]:
+def _upcoming_events_table(events: Iterable[Event]) -> dict[str, Any]:
     """Build the table data structure consumed by Unfold's table component.
 
     :param events: The upcoming events to display, ordered by start date.

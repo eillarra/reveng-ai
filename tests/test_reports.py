@@ -3,7 +3,6 @@
 from io import BytesIO
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from openpyxl import load_workbook
@@ -12,9 +11,6 @@ from reveng_ai.models import Session
 from reveng_ai.services.excel import ExcelSheet, build_workbook
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
 from tests import EventFactory, RegistrationFactory, SessionFactory
-
-
-User = get_user_model()
 
 
 class TestExcelUtilities:
@@ -169,46 +165,6 @@ class TestEventFullReport:
     def test_full_report_filename(self):
         event = EventFactory.create(title="Demo Day")
         assert EventFullReport(event).get_filename() == "demo-day-full-report"
-
-
-@pytest.mark.django_db
-class TestAdminExportViews:
-    """Tests for the admin export URL endpoints."""
-
-    @pytest.fixture(autouse=True)
-    def _setup(self):
-        self.client = Client()
-        self.staff_user = User.objects.create_superuser("admin", "admin@example.com", "password")
-        self.client.force_login(self.staff_user)
-        self.event = EventFactory.create()
-        RegistrationFactory.create(event=self.event, name="Test User")
-
-    def test_export_registrations_view(self):
-        url = reverse("admin:reveng_ai_event_changelist") + f"{self.event.pk}/export/registrations/"
-        response = self.client.get(url)
-        assert response.status_code == 200
-        assert response["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-    def test_export_sessions_view(self):
-        url = reverse("admin:reveng_ai_event_changelist") + f"{self.event.pk}/export/sessions/"
-        response = self.client.get(url)
-        assert response.status_code == 200
-
-    def test_export_full_view(self):
-        url = reverse("admin:reveng_ai_event_changelist") + f"{self.event.pk}/export/full/"
-        response = self.client.get(url)
-        assert response.status_code == 200
-
-    def test_export_404_for_invalid_event(self):
-        url = reverse("admin:reveng_ai_event_changelist") + "99999/export/registrations/"
-        response = self.client.get(url)
-        assert response.status_code == 404
-
-    def test_export_requires_staff(self):
-        self.client.logout()
-        url = reverse("admin:reveng_ai_event_changelist") + f"{self.event.pk}/export/registrations/"
-        response = self.client.get(url)
-        assert response.status_code == 302
 
 
 @pytest.mark.django_db

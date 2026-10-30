@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from reveng_ai.models import Publication
 
@@ -12,7 +13,7 @@ from .base import BaseSchemaSerializer
 class PublicationSchema(BaseSchemaSerializer):
     """Generates the JSON-LD schema for a single publication."""
 
-    def __init__(self, request, publication: Publication) -> None:
+    def __init__(self, request: HttpRequest, publication: Publication) -> None:
         super().__init__(request)
         self.publication = publication
 

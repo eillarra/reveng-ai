@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 
+from reveng_ai.models import Folder
 from reveng_ai.models.rel.files import File, get_upload_path
 from tests import (
     CommentFactory,
@@ -111,8 +112,6 @@ class TestFolderModel:
         assert parent.subfolders.count() == 2
 
     def test_deleting_parent_cascades_to_children(self):
-        from reveng_ai.models import Folder
-
         parent = FolderFactory.create()
         FolderFactory.create(parent=parent)
         parent_pk = parent.pk

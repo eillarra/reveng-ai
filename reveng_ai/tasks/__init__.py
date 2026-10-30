@@ -7,7 +7,7 @@ In production, Huey is configured to use Redis and the worker runs
 as a separate Dokku process type.
 """
 
-from .registrations import expire_unconfirmed_registrations, expire_unconfirmed_registrations_task  # noqa
+from .registrations import expire_unconfirmed_registrations, expire_unconfirmed_registrations_task
 
 
 __all__ = [

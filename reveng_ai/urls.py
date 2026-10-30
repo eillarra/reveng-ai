@@ -22,13 +22,9 @@ if settings.DEBUG:
         urlpatterns = [
             path("__debug__/", include(debug_toolbar.urls)),
         ] + urlpatterns
-        print("[urls.py] DEBUG=True, debug_toolbar registered")
     except ModuleNotFoundError:
-        print("[urls.py] DEBUG=True, debug_toolbar NOT installed")
         pass
 
     from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 
     urlpatterns += staticfiles_urlpatterns()
-else:
-    print("[urls.py] DEBUG=False, skipping debug_toolbar")

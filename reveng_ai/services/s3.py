@@ -1,9 +1,11 @@
 """S3 storage backend for RevEngAI."""
 
 import os
+from typing import Any
 
 import boto3
 import requests
+from botocore.client import BaseClient
 from botocore.config import Config
 from storages.backends.s3 import S3Storage as BaseS3Storage
 
@@ -15,7 +17,13 @@ S3_CLIENT_CONFIG = Config(request_checksum_calculation="when_required", response
 class S3Storage(BaseS3Storage):
     """Custom S3 storage that rewrites URLs for proxied serving."""
 
-    def url(self, name, parameters=None, expire=None, http_method=None):
+    def url(
+        self,
+        name: str,
+        parameters: dict[str, Any] | None = None,
+        expire: int | None = None,
+        http_method: str | None = None,
+    ) -> str:
         """Rewrite S3 URL to use the local /files/ proxy path.
 
         :param name: The file name/path in the bucket.
@@ -26,7 +34,7 @@ class S3Storage(BaseS3Storage):
         return url.replace(bucket_url, "/files/")
 
 
-def get_s3_client():
+def get_s3_client() -> BaseClient:
     """Create and return a boto3 S3 client.
 
     :returns: Configured boto3 S3 client.

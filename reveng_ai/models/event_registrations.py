@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from django.core import signing
 from django.db import models
 from django.urls import reverse
 from pydantic import BaseModel as PydanticModel
@@ -10,6 +11,10 @@ from .base import BaseModel
 
 
 Diet = Literal["normal", "vegetarian", "vegan"]
+
+EVENT_REGISTRATION_ACCESS_SALT = "event-registration-access"
+RESEND_CONFIRMATION_SALT = "resend-confirmation"
+REGISTRATION_FILE_ACCESS_SALT = "registration-file-access"
 
 
 class DietaryRequirements(PydanticModel):
@@ -66,7 +71,7 @@ class Registration(BaseModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.email})"
 
-    def save(self, **kwargs) -> None:
+    def save(self, **kwargs: object) -> None:
         """Save the registration, auto-setting waiting list status.
 
         On creation, if the event is full the registration is automatically
@@ -76,7 +81,7 @@ class Registration(BaseModel):
             self.has_spot = False
         super().save(**kwargs)
 
-    def delete(self, **kwargs):
+    def delete(self, **kwargs: object) -> tuple[int, dict[str, int]]:
         """Delete the registration and promote from waitlist if needed."""
         event = self.event
         had_spot = self.has_spot
@@ -91,6 +96,13 @@ class Registration(BaseModel):
         :returns: Absolute URL path to the management page.
         """
         return reverse("registration_manage", kwargs={"uuid": self.uuid})
+
+    def get_event_access_token(self) -> str:
+        """Build the signed token granting access to the event's documents.
+
+        :returns: Signed token embedding this registration's UUID.
+        """
+        return signing.dumps(str(self.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
 
     @property
     def is_waitlisted(self) -> bool:

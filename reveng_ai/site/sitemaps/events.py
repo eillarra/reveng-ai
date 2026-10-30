@@ -1,8 +1,9 @@
 """Sitemap for events."""
 
-from typing import Any
+from datetime import datetime
 
 from django.contrib.sitemaps import Sitemap
+from django.db.models import QuerySet
 
 from reveng_ai.models import Event
 
@@ -13,7 +14,7 @@ class EventsSitemap(Sitemap):
     changefreq = "weekly"
     priority = 0.8
 
-    def items(self) -> Any:
+    def items(self) -> QuerySet[Event]:
         """Return all events ordered by start date.
 
         :returns: QuerySet of events.
@@ -28,7 +29,7 @@ class EventsSitemap(Sitemap):
         """
         return obj.get_absolute_url()
 
-    def lastmod(self, obj: Event) -> Any:
+    def lastmod(self, obj: Event) -> datetime:
         """Return the last modification date.
 
         :param obj: An Event instance.

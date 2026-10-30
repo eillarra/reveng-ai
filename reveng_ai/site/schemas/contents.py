@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db.models import QuerySet
+from django.http import HttpRequest
 
 from reveng_ai.models import Post
 
@@ -12,7 +13,7 @@ from .base import BaseSchemaSerializer
 class PostSchema(BaseSchemaSerializer):
     """Generates the JSON-LD schema graph for a blog post detail page."""
 
-    def __init__(self, request, post: Post) -> None:
+    def __init__(self, request: HttpRequest, post: Post) -> None:
         super().__init__(request)
         self.post = post
 

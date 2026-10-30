@@ -5,7 +5,7 @@ from django.core import signing
 from django.urls import reverse
 
 from reveng_ai.models import Event, Registration, Session
-from reveng_ai.models.event_registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT, DietaryRequirements
 
 
 class RegistrationForm(forms.ModelForm):
@@ -82,8 +82,9 @@ class RegistrationForm(forms.ModelForm):
                     widget=forms.TextInput(attrs={"placeholder": "Enter invite code"}),
                 )
 
-        instance = kwargs.get("instance")
-        if instance and instance.pk:
+        instance = self.instance
+
+        if instance.pk:
             dietary = instance.dietary_requirements
             self.fields["diet"].initial = dietary.diet
             self.fields["dietary_other"].initial = dietary.other
@@ -96,6 +97,7 @@ class RegistrationForm(forms.ModelForm):
             registered_private_pks = set(
                 instance.sessions.filter(visibility=Session.Visibility.PRIVATE).values_list("pk", flat=True)
             )
+
             for session in self.private_sessions:
                 if session.pk in registered_private_pks:
                     self.fields[f"invite_code_{session.pk}"].initial = session.invite_code
@@ -110,18 +112,18 @@ class RegistrationForm(forms.ModelForm):
         :returns: The cleaned email value.
         :raises forms.ValidationError: If a registration with this email already exists for the event.
         """
-        email = self.cleaned_data.get("email")
+        email = self.cleaned_data["email"]
         instance = self.instance
 
-        if email and self.event:
+        if self.event:
             duplicate = self.event.registrations.filter(email__iexact=email).exclude(pk=instance.pk).first()
             if duplicate:
-                token = signing.dumps(str(duplicate.uuid), salt="resend-confirmation")
+                token = signing.dumps(str(duplicate.uuid), salt=RESEND_CONFIRMATION_SALT)
                 resend_url = reverse("registration_resend", kwargs={"uuid": self.event.uuid}) + f"?t={token}"
                 self.resend_token = resend_url
                 raise forms.ValidationError("This email address is already registered for this event.")
 
-        return email.lower() if email else email
+        return email.lower()
 
     @staticmethod
     def _session_label(session: Session) -> str:

@@ -2,36 +2,7 @@
 
 import pytest
 
-from tests._factories import (
-    CommentFactory,
-    ContentFactory,
-    EmailTemplateFactory,
-    EventFactory,
-    FolderFactory,
-    PlaceFactory,
-    PostFactory,
-    PublicationFactory,
-    RegistrationFactory,
-    SessionFactory,
-    UserFactory,
-    VideoFactory,
-)
-
-
-__all__ = [
-    "CommentFactory",
-    "ContentFactory",
-    "EmailTemplateFactory",
-    "EventFactory",
-    "FolderFactory",
-    "PlaceFactory",
-    "PostFactory",
-    "PublicationFactory",
-    "RegistrationFactory",
-    "SessionFactory",
-    "UserFactory",
-    "VideoFactory",
-]
+from tests._factories import EmailTemplateFactory
 
 
 @pytest.fixture

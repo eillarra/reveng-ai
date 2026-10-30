@@ -3,6 +3,7 @@
 import logging
 from datetime import timedelta
 
+from django.utils import timezone
 from huey import crontab
 from huey.contrib.djhuey import db_periodic_task
 
@@ -25,13 +26,11 @@ def expire_unconfirmed_registrations(hours: int = 24) -> int:
     Each expired registration receives a notification email (queued as a
     separate Huey task) before deletion.  Deleting a spot-holding registration
     automatically triggers waitlist promotion via
-    :meth:`~reveng_ai.models.registrations.Registration.delete`.
+    :meth:`~reveng_ai.models.event_registrations.Registration.delete`.
 
     :param hours: Age threshold in hours. Registrations older than this are expired.
     :returns: Number of registrations deleted.
     """
-    from django.utils import timezone
-
     threshold = timezone.now() - timedelta(hours=hours)
     expired = list(Registration.objects.filter(is_confirmed=False, created_at__lte=threshold))
 

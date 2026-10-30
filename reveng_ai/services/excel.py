@@ -13,6 +13,7 @@ from django.http import HttpResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
 
 
 class ExcelSheet(NamedTuple):
@@ -44,7 +45,7 @@ def _sanitize_sheet_name(name: str) -> str:
     return name.translate(INVALID_SHEET_TITLE_CHARS)[:31]
 
 
-def _apply_header_style(ws, col_count: int) -> None:
+def _apply_header_style(ws: Worksheet, col_count: int) -> None:
     """Apply consistent styling to the header row.
 
     :param ws: The openpyxl worksheet.
@@ -57,7 +58,7 @@ def _apply_header_style(ws, col_count: int) -> None:
         cell.alignment = HEADER_ALIGNMENT
 
 
-def _auto_fit_columns(ws) -> None:
+def _auto_fit_columns(ws: Worksheet) -> None:
     """Auto-fit column widths based on cell content.
 
     :param ws: The openpyxl worksheet.

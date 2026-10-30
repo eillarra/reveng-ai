@@ -60,12 +60,10 @@ def _registration_row(registration: Registration, session_names: list[str] | Non
     return row
 
 
-class EventRegistrationsReport(ExcelReport):
-    """Excel report with all registrations for an event.
+class _EventReport(ExcelReport):
+    """Base class for reports scoped to a single event."""
 
-    Produces a single sheet with registrant details and, when the
-    event has sessions, additional columns showing per-session attendance.
-    """
+    filename_suffix: str
 
     def __init__(self, event: Event) -> None:
         self.event = event
@@ -76,7 +74,17 @@ class EventRegistrationsReport(ExcelReport):
         :returns: Sanitized filename stem.
         """
         slug = self.event.title.lower().replace(" ", "-")[:40]
-        return f"{slug}-registrations"
+        return f"{slug}-{self.filename_suffix}"
+
+
+class EventRegistrationsReport(_EventReport):
+    """Excel report with all registrations for an event.
+
+    Produces a single sheet with registrant details and, when the
+    event has sessions, additional columns showing per-session attendance.
+    """
+
+    filename_suffix = "registrations"
 
     def get_sheets(self) -> list[ExcelSheet]:
         """Build the registrations sheet.
@@ -99,23 +107,14 @@ class EventRegistrationsReport(ExcelReport):
         return [ExcelSheet(name="Registrations", headers=headers, rows=rows)]
 
 
-class EventSessionsReport(ExcelReport):
+class EventSessionsReport(_EventReport):
     """Excel report with per-session attendance details.
 
     Produces one sheet per session listing the registrants who
     opted into that session.
     """
 
-    def __init__(self, event: Event) -> None:
-        self.event = event
-
-    def get_filename(self) -> str:
-        """Return filename based on the event title.
-
-        :returns: Sanitized filename stem.
-        """
-        slug = self.event.title.lower().replace(" ", "-")[:40]
-        return f"{slug}-sessions"
+    filename_suffix = "sessions"
 
     def _build_session_sheet(self, session: Session) -> ExcelSheet:
         """Build a sheet for a single session.
@@ -151,23 +150,14 @@ class EventSessionsReport(ExcelReport):
         return [self._build_session_sheet(session) for session in sessions]
 
 
-class EventFullReport(ExcelReport):
+class EventFullReport(_EventReport):
     """Combined report with registrations overview and per-session sheets.
 
     Merges the output of :class:`EventRegistrationsReport` and
     :class:`EventSessionsReport` into a single workbook.
     """
 
-    def __init__(self, event: Event) -> None:
-        self.event = event
-
-    def get_filename(self) -> str:
-        """Return filename based on the event title.
-
-        :returns: Sanitized filename stem.
-        """
-        slug = self.event.title.lower().replace(" ", "-")[:40]
-        return f"{slug}-full-report"
+    filename_suffix = "full-report"
 
     def get_sheets(self) -> list[ExcelSheet]:
         """Combine registration overview and per-session sheets.

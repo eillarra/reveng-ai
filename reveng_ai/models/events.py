@@ -76,6 +76,7 @@ class Place(BaseModel):
             "@type": self.schema_org_type,
             "name": self.name,
         }
+
         if self.address or self.city or self.country:
             data["address"] = {
                 "@type": "PostalAddress",
@@ -84,6 +85,7 @@ class Place(BaseModel):
                 "addressLocality": self.city,
                 "addressCountry": self.country,
             }
+
         return data
 
 
@@ -97,7 +99,7 @@ class Event(BaseModel):
     An event can have multiple :class:`Session` entries for sub-sections
     of the programme (e.g. a closed morning meeting and a public afternoon
     session).  Registrants opt into optional sessions via an M2M on
-    :class:`~reveng_ai.models.registrations.Registration`.
+    :class:`~reveng_ai.models.event_registrations.Registration`.
     """
 
     class Type(models.TextChoices):
@@ -218,7 +220,7 @@ class Event(BaseModel):
             return False
         if self.is_past:
             return False
-        return not (self.registration_deadline and timezone.now() >= self.registration_deadline)
+        return self.registration_deadline is None or timezone.now() < self.registration_deadline
 
     @property
     def spot_count(self) -> int:
@@ -290,7 +292,7 @@ class Event(BaseModel):
 
         :returns: URL string for the event detail page.
         """
-        return reverse("event_detail", kwargs={"uuid": self.uuid})
+        return self.get_absolute_url()
 
     def get_absolute_url(self) -> str:
         """Get the URL for the event detail page.
@@ -329,20 +331,23 @@ class Event(BaseModel):
             self.Type.WORKSHOP: "EducationEvent",
             self.Type.MEETING: "Event",
         }
-        data: dict = {
+        data: dict[str, Any] = {
             "@type": schema_type_map.get(self.type, "Event"),
             "name": self.title,
             "startDate": self.start_date.isoformat(),
             "endDate": self.end_date.isoformat(),
         }
+
         if self.summary:
             data["description"] = self.summary
         elif self.description:
             data["description"] = self.description[:200]
+
         if self.place:
             data["location"] = self.place.to_schema_org()
         elif self.external_location:
             data["location"] = {"@type": "Place", "name": self.external_location}
+
         if not self.is_free:
             fees = self.fees
             data["offers"] = {
@@ -350,9 +355,12 @@ class Event(BaseModel):
                 "price": fees.regular,
                 "priceCurrency": fees.currency,
             }
+
         sessions = [s for s in self.sessions.all() if not s.is_private]
+
         if sessions:
             data["hasPart"] = [session.to_schema_org() for session in sessions]
+
         return data
 
 
@@ -420,5 +428,5 @@ class Session(BaseModel):
             "endDate": self.end_at.isoformat(),
         }
 
-    def get_inline_title(self):
+    def get_inline_title(self) -> str:
         return f"{self.start_at.time().strftime('%H:%M')} - {self.title}"

@@ -13,13 +13,13 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
 from reveng_ai.models import Event, File, Registration, Session
+from reveng_ai.models.event_registrations import (
+    EVENT_REGISTRATION_ACCESS_SALT,
+    REGISTRATION_FILE_ACCESS_SALT,
+)
 from reveng_ai.site.schemas.events import EventSchema, EventsCollectionSchema
-from reveng_ai.site.views.files import REGISTRATION_FILE_ACCESS_SALT
 
 from .base import WebView
-
-
-EVENT_REGISTRATION_ACCESS_SALT = "event-registration-access"
 
 
 class EventListView(WebView):

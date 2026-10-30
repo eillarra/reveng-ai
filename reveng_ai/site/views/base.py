@@ -26,9 +26,17 @@ class WebView(ViewForAgents):
     schema_class: type[BaseSchemaSerializer] | None = None
 
     def get_page_title(self) -> str:
+        """Return the title used for ``<title>`` and schema metadata.
+
+        :returns: The page title.
+        """
         return self.page_title
 
     def get_contents(self) -> dict[str, dict[str, str]]:
+        """Load the content entries visible on this page.
+
+        :returns: Nested dictionary of content values.
+        """
         contents = get_contents("reveng_ai.")
         if self.contents_startswith and self.contents_startswith != "reveng_ai.":
             contents.update(get_contents(self.contents_startswith))

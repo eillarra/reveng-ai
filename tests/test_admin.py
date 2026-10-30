@@ -117,6 +117,19 @@ class TestAdminSmoke:
 
         assert response.status_code == 200
 
+    @pytest.mark.parametrize(
+        "action_name",
+        ["export_registrations_action", "export_sessions_action", "export_full_action"],
+    )
+    def test_export_actions_return_excel(self, admin_client, action_name):
+        event = EventFactory.create()
+        RegistrationFactory.create(event=event, name="Test User")
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/{action_name}/")
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
     def test_post_change_form_renders_with_sortable_file_inline(self, admin_client):
         post = PostFactory.create()
 

@@ -27,7 +27,6 @@ __all__ = [
     "PostDetailView",
     "PostListView",
     "PostRedirectView",
-    "PostListView",
     "PublicationListView",
     "PrivateAreaView",
     "PrivateEventListView",

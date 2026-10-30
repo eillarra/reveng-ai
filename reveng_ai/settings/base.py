@@ -4,7 +4,7 @@ import os
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from django.contrib.messages import constants as messages
 from django.http import HttpRequest
@@ -193,7 +193,7 @@ def _registration_tab_link(is_confirmed: str | None) -> Callable[[HttpRequest], 
             params["event__id__exact"] = event_id
         if is_confirmed is not None:
             params["is_confirmed__exact"] = is_confirmed
-        return f"{url}?{'&'.join(f'{k}={v}' for k, v in params.items())}" if params else str(url)
+        return f"{url}?{urlencode(params)}" if params else str(url)
 
     return link
 

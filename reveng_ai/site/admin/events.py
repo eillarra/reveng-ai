@@ -4,8 +4,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404
-from django.urls import path, reverse
+from django.urls import reverse
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, StackedInline
 from unfold.dataclasses import ActionDialog
@@ -14,6 +13,7 @@ from unfold.forms import BaseDialogForm
 
 from reveng_ai.models import Event, FeeConfig, Place, Session
 from reveng_ai.services.email import send_registration_documents_available
+from reveng_ai.services.excel import ExcelReport
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
 
 from .base import metadata_tab
@@ -36,7 +36,7 @@ class PlaceAdmin(ModelAdmin):
 
 
 class SessionFileInline(FileInline):
-    """Generic inline for file attachments."""
+    """Inline for files attached to a session."""
 
     fields = ("file", "label")
     ordering_field = "position"
@@ -204,7 +204,7 @@ class EventAdmin(ModelAdmin):
         """Show confirmed/total registration count in the list view.
 
         :param obj: The event instance.
-        :returns: HTML string with registration counts.
+        :returns: Count label, or an em dash when there are no registrations.
         """
         total = obj.registrations.count()
         if total == 0:
@@ -242,7 +242,9 @@ class EventAdmin(ModelAdmin):
         url = reverse("admin:reveng_ai_registration_changelist")
         return HttpResponseRedirect(f"{url}?event__id__exact={object_id}")
 
-    def _export_action(self, request: HttpRequest, object_id: int, report_class: type) -> HttpResponse | None:
+    def _export_action(
+        self, request: HttpRequest, object_id: int, report_class: type[ExcelReport]
+    ) -> HttpResponse | None:
         """Shared logic for export admin actions.
 
         Only works for a single selected event. Shows an error message
@@ -356,57 +358,3 @@ class EventAdmin(ModelAdmin):
             self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
 
         return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
-
-    def get_urls(self) -> list:
-        """Add custom export URLs to the admin.
-
-        :returns: Extended URL patterns.
-        """
-        custom_urls = [
-            path(
-                "<int:event_id>/export/registrations/",
-                self.admin_site.admin_view(self.export_registrations_view),
-                name="event_export_registrations",
-            ),
-            path(
-                "<int:event_id>/export/sessions/",
-                self.admin_site.admin_view(self.export_sessions_view),
-                name="event_export_sessions",
-            ),
-            path(
-                "<int:event_id>/export/full/",
-                self.admin_site.admin_view(self.export_full_view),
-                name="event_export_full",
-            ),
-        ]
-        return custom_urls + super().get_urls()
-
-    def export_registrations_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
-        """Download the registrations Excel report.
-
-        :param request: The HTTP request.
-        :param event_id: The event primary key.
-        :returns: Excel file response.
-        """
-        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=event_id)
-        return EventRegistrationsReport(event).to_response()
-
-    def export_sessions_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
-        """Download the per-session Excel report.
-
-        :param request: The HTTP request.
-        :param event_id: The event primary key.
-        :returns: Excel file response.
-        """
-        event = get_object_or_404(Event.objects.prefetch_related("sessions"), pk=event_id)
-        return EventSessionsReport(event).to_response()
-
-    def export_full_view(self, request: HttpRequest, event_id: int) -> HttpResponse:
-        """Download the combined full Excel report.
-
-        :param request: The HTTP request.
-        :param event_id: The event primary key.
-        :returns: Excel file response.
-        """
-        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=event_id)
-        return EventFullReport(event).to_response()

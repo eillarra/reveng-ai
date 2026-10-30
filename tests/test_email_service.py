@@ -1,7 +1,9 @@
 """Tests for email service helpers."""
 
+import re
+
 import pytest
-from django.core import mail
+from django.core import mail, signing
 from django.test import RequestFactory
 
 from reveng_ai.services.email import send_registration_documents_available
@@ -26,6 +28,10 @@ class TestEmailService:
         email = mail.outbox[0]
         assert registration.email in email.to
         assert "documents" in email.subject.lower()
-        assert "?rt=" in email.body
         assert registration.event.get_absolute_url() in email.body
         assert registration.get_manage_url() in email.body
+
+        # The emailed token must be verifiable with the salt the event view uses.
+        match = re.search(r"\?rt=([^\s\"')]+)", email.body)
+        assert match is not None
+        assert signing.loads(match.group(1), salt="event-registration-access") == str(registration.uuid)

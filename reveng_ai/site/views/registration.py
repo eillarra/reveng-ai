@@ -12,13 +12,11 @@ from ical.calendar_stream import IcsCalendarStream
 from ical.event import Event as IcsEvent
 
 from reveng_ai.models import Event, Registration
+from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT
 from reveng_ai.services.email import send_registration_confirmation
 from reveng_ai.site.forms import RegistrationForm
 
 from .base import WebView
-
-
-EVENT_REGISTRATION_ACCESS_SALT = "event-registration-access"
 
 
 class RegistrationCreateView(WebView):
@@ -110,7 +108,7 @@ class ResendConfirmationView(WebView):
         event_uuid = uuid
         token = request.GET.get("t", "")
         try:
-            registration_uuid = signing.loads(token, salt="resend-confirmation", max_age=3600)
+            registration_uuid = signing.loads(token, salt=RESEND_CONFIRMATION_SALT, max_age=3600)
         except signing.BadSignature:
             return redirect("registration_create", uuid=event_uuid)
 
@@ -128,26 +126,34 @@ class RegistrationManageView(WebView):
     page_title = "Manage Registration — RevEngAI"
     contents_startswith = "registration."
 
+    def _get_registration(self, uuid: Any) -> Registration:
+        """Fetch a registration with its event and sessions prefetched.
+
+        :param uuid: The registration UUID.
+        :returns: The Registration instance.
+        :raises Http404: If no registration with this UUID exists.
+        """
+        return get_object_or_404(Registration.objects.select_related("event").prefetch_related("sessions"), uuid=uuid)
+
     def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
-        registration = get_object_or_404(
-            Registration.objects.select_related("event").prefetch_related("sessions"), uuid=uuid
-        )
+        registration = self._get_registration(uuid)
 
         if not registration.is_confirmed:
             registration.is_confirmed = True
             registration.save(update_fields=["is_confirmed"])
 
         form = RegistrationForm(instance=registration)
-        event_access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
         return self.render(
             request,
-            {"registration": registration, "form": form, "event_access_token": event_access_token},
+            {
+                "registration": registration,
+                "form": form,
+                "event_access_token": registration.get_event_access_token(),
+            },
         )
 
     def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
-        registration = get_object_or_404(
-            Registration.objects.select_related("event").prefetch_related("sessions"), uuid=uuid
-        )
+        registration = self._get_registration(uuid)
         form = RegistrationForm(request.POST, instance=registration)
 
         updated = form.is_valid()
@@ -160,7 +166,7 @@ class RegistrationManageView(WebView):
                 "registration": registration,
                 "form": form,
                 "updated": updated,
-                "event_access_token": signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT),
+                "event_access_token": registration.get_event_access_token(),
             },
         )
 

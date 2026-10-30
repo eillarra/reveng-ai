@@ -10,17 +10,14 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.cache import add_never_cache_headers, patch_cache_control
 from django.views.generic import View
-from requests.exceptions import HTTPError
 
 from reveng_ai.models import Registration
+from reveng_ai.models.event_registrations import REGISTRATION_FILE_ACCESS_SALT
 from reveng_ai.models.rel.files import File
 from reveng_ai.services.s3 import get_s3_response
 
 
 logger = logging.getLogger(__name__)
-
-
-REGISTRATION_FILE_ACCESS_SALT = "registration-file-access"
 
 
 def _serve_local_fallback(file: File) -> HttpResponse:
@@ -150,7 +147,7 @@ def _build_file_response(file: File) -> HttpResponse:
                 "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
             },
         )
-    except (HTTPError, Exception) as exc:
+    except Exception as exc:
         logger.warning("S3 fetch failed for %s, trying local fallback: %s", file.file.name, exc)
         response = _serve_local_fallback(file)
 

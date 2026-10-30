@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
 from reveng_ai.models import Event
@@ -39,16 +39,20 @@ class HomepageView(WebView):
         metadata["kind"] = "homepage"
 
         contents = context.get("contents", {})
-        if isinstance(contents, dict):
-            project_info = contents.get("reveng_ai", {})
-            if isinstance(project_info, dict):
-                summary = project_info.get("summary")
-                if isinstance(summary, str) and summary:
-                    metadata["description"] = summary
+        if not isinstance(contents, dict):
+            return metadata
+
+        project_info = contents.get("reveng_ai", {})
+        if not isinstance(project_info, dict):
+            return metadata
+
+        summary = project_info.get("summary")
+        if isinstance(summary, str) and summary:
+            metadata["description"] = summary
 
         return metadata
 
-    def get(self, request: HttpRequest) -> Any:
+    def get(self, request: HttpRequest) -> HttpResponse:
         """Display the homepage with the next upcoming event."""
         today = timezone.now().date()
         upcoming_event = Event.objects.filter(end_date__gte=today).order_by("start_date").first()
