@@ -130,6 +130,26 @@ class TestAdminSmoke:
         assert response.status_code == 200
         assert response["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+    def test_export_actions_require_staff(self, client):
+        event = EventFactory.create()
+
+        response = client.get(f"/admin/reveng_ai/event/{event.pk}/export_registrations_action/")
+
+        assert response.status_code == 302
+
+    def test_export_action_404_for_unknown_event(self, admin_client):
+        response = admin_client.get("/admin/reveng_ai/event/99999/export_registrations_action/")
+
+        assert response.status_code == 404
+
+    def test_export_action_redirects_when_nothing_to_export(self, admin_client):
+        event = EventFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/export_registrations_action/")
+
+        assert response.status_code == 302
+        assert response.url == f"/admin/reveng_ai/event/{event.pk}/change/"
+
     def test_post_change_form_renders_with_sortable_file_inline(self, admin_client):
         post = PostFactory.create()
 

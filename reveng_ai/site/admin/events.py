@@ -4,6 +4,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, StackedInline
@@ -242,54 +243,52 @@ class EventAdmin(ModelAdmin):
         url = reverse("admin:reveng_ai_registration_changelist")
         return HttpResponseRedirect(f"{url}?event__id__exact={object_id}")
 
-    def _export_action(
-        self, request: HttpRequest, object_id: int, report_class: type[ExcelReport]
-    ) -> HttpResponse | None:
+    def _export_action(self, request: HttpRequest, object_id: int, report_class: type[ExcelReport]) -> HttpResponse:
         """Shared logic for export admin actions.
 
-        Only works for a single selected event. Shows an error message
-        when multiple events are selected or when there are no registrations.
+        Only works for a single selected event. Shows an error message and
+        redirects back to the change form when there are no registrations.
 
         :param request: The HTTP request.
         :param object_id: The selected event ID.
         :param report_class: The report class to instantiate.
-        :returns: Excel file response, or None on error.
+        :returns: Excel file response, or a redirect when there is nothing to export.
         """
-        event = Event.objects.prefetch_related("sessions", "registrations").get(pk=object_id)
+        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=object_id)
 
         if event.registrations.count() == 0:
             self.message_user(request, f'No registrations to export for "{event.title}".', messages.WARNING)
-            return None
+            return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
 
         return report_class(event).to_response()
 
     @action(description="Registrations report")
-    def export_registrations_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+    def export_registrations_action(self, request: HttpRequest, object_id: int) -> HttpResponse:
         """Admin action to download the registrations report.
 
         :param request: The HTTP request.
         :param object_id: The selected event ID.
-        :returns: Excel file response, or None on error.
+        :returns: Excel file response, or a redirect when there is nothing to export.
         """
         return self._export_action(request, object_id, EventRegistrationsReport)
 
     @action(description="Sessions report")
-    def export_sessions_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+    def export_sessions_action(self, request: HttpRequest, object_id: int) -> HttpResponse:
         """Admin action to download the per-session report.
 
         :param request: The HTTP request.
         :param object_id: The selected event ID.
-        :returns: Excel file response, or None on error.
+        :returns: Excel file response, or a redirect when there is nothing to export.
         """
         return self._export_action(request, object_id, EventSessionsReport)
 
     @action(description="Full report")
-    def export_full_action(self, request: HttpRequest, object_id: int) -> HttpResponse | None:
+    def export_full_action(self, request: HttpRequest, object_id: int) -> HttpResponse:
         """Admin action to download the combined report.
 
         :param request: The HTTP request.
         :param object_id: The selected event ID.
-        :returns: Excel file response, or None on error.
+        :returns: Excel file response, or a redirect when there is nothing to export.
         """
         return self._export_action(request, object_id, EventFullReport)
 
