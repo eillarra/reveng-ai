@@ -113,7 +113,7 @@ class TestPrivateArea:
         hidden_subfolder.allowed_groups.add(other_group)
 
         content_type = ContentType.objects.get_for_model(parent)
-        inherited_file = File.objects.create(
+        File.objects.create(
             content_type=content_type,
             object_id=parent.pk,
             file="1/1/inherited.pdf",
