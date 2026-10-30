@@ -320,7 +320,7 @@ class Event(BaseModel):
 
         return waitlisted
 
-    def to_schema_org(self) -> dict:
+    def to_schema_org(self) -> dict[str, Any]:
         """Serialize to a schema.org Event object for JSON-LD.
 
         :returns: Dictionary with schema.org Event properties.
