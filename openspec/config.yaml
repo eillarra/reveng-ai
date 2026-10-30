@@ -1,0 +1,48 @@
+schema: spec-driven
+context: |
+  Single repo bjorn-reveng-ai: public website + private area for the RevEngAI project
+  (VLAIO COOCK HBC.2025.0619, Ghent University & KU Leuven). Server-rendered Django 6,
+  no JSON API, no JS frontend; Unfold admin is the staff UI. Huey (Redis) for scheduled
+  jobs, MySQL, S3 (UGent) behind a /files/ proxy, allauth with UGent Microsoft sign-in.
+  Glossary:
+  - Event: organised (has venue, registration) or external (has external URL, no registration).
+  - Session: time block of an event; visibility required (auto-assigned), optional
+    (opt-in checkbox) or private (needs the session's 8-char invite code).
+  - Registration: anonymous sign-up per event+email; "spot" = has a place, otherwise waitlisted.
+  - Manage link: private per-registration URL from the confirmation email; first visit confirms.
+  - Participant link ("rt"): signed event-page link (7 days) unlocking session files for a registration.
+  - Folder: nested document folder shared with Django groups; files may be public or group-restricted.
+  - Project Support Group: group with access to every private session file.
+  - Contents: staff-editable dotted keys (reveng_ai.*, homepage.*, registration.*) for page copy.
+  - Email templates: staff-editable Markdown emails by code (registration.confirmation, .expired, .documents_available).
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
