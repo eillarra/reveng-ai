@@ -36,7 +36,7 @@ Branch + PR for sensitive areas — auth, permissions, serializers / schemas, pa
 - PEP 8; type hints on all signatures.
 - Docstrings (public functions/methods/modules): reST, Sphinx-compatible, no type info; `:param` / `:returns` / `:raises` end with period.
 - `./run ruff format . && ./run ruff check reveng_ai` clean before commit (CI enforces); config in `pyproject.toml`; no inline ignores without justification comment.
-- All new code needs tests. Tests flat in `tests/`, never inline; factories in `tests/_factories/` (re-exported from `tests/conftest.py`) — reuse. Settings `reveng_ai.settings.test`; no custom markers.
+- All new code needs tests. Tests flat in `tests/`, never inline; factories in `tests/_factories/` (re-exported from `tests/__init__.py`) — reuse. Settings `reveng_ai.settings.test`; no custom markers.
 - Mock/guard filesystem + external services; never production DB or live APIs.
 
 ### Test-review workflow
