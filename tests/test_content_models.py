@@ -1,9 +1,9 @@
 """Tests for Post, Video, Publication, Folder, Comment, and File models."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import AnonymousUser, Group
 from django.contrib.contenttypes.models import ContentType
 
 from reveng_ai.models import Folder
@@ -215,22 +215,22 @@ class TestFileModel:
 
     def test_public_file_is_accessible_by_anonymous(self):
         instance = self._make_file_instance(is_public=True)
-        anon = MagicMock(is_authenticated=False, is_staff=False)
+        anon = AnonymousUser()
         assert instance.is_accessible_by_user(anon) is True
 
     def test_private_file_is_not_accessible_by_anonymous(self):
         instance = self._make_file_instance(is_public=False)
-        anon = MagicMock(is_authenticated=False, is_staff=False)
+        anon = AnonymousUser()
         assert instance.is_accessible_by_user(anon) is False
 
     def test_private_file_is_not_accessible_by_staff_without_group(self):
         instance = self._make_file_instance(is_public=False)
-        staff = MagicMock(is_authenticated=True, is_staff=True)
+        staff = UserFactory.create(is_staff=True)
         assert instance.is_accessible_by_user(staff) is False
 
     def test_private_file_is_not_accessible_by_authenticated_non_staff(self):
         instance = self._make_file_instance(is_public=False)
-        user = MagicMock(is_authenticated=True, is_staff=False)
+        user = UserFactory.create()
         assert instance.is_accessible_by_user(user) is False
 
     def test_private_file_with_allowed_group_is_accessible_to_group_member(self):
@@ -328,6 +328,17 @@ class TestFileModel:
         file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
 
         support_group = Group.objects.create(name="Project Support Group")
+        user = UserFactory.create(email="support@example.com")
+        user.groups.add(support_group)
+
+        assert file_obj.is_accessible_by_user(user) is True
+
+    def test_support_group_name_match_is_case_insensitive(self):
+        session = SessionFactory.create()
+        ct = ContentType.objects.get_for_model(session)
+        file_obj = File.objects.create(content_type=ct, object_id=session.pk, file="1/1/session.pdf", is_public=False)
+
+        support_group = Group.objects.create(name="project support group")
         user = UserFactory.create(email="support@example.com")
         user.groups.add(support_group)
 

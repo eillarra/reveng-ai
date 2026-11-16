@@ -2,6 +2,7 @@
 
 import logging
 import os
+from uuid import UUID
 
 from django.conf import settings
 from django.core import signing
@@ -18,27 +19,6 @@ from reveng_ai.services.s3 import get_s3_response
 
 
 logger = logging.getLogger(__name__)
-
-
-def _serve_local_fallback(file: File) -> HttpResponse:
-    """Serve a file directly from the local filesystem (development fallback).
-
-    :param file: The File instance to serve.
-    :returns: HttpResponse with file bytes.
-    :raises Http404: If the local file does not exist.
-    """
-    local_path = os.path.join(settings.MEDIA_ROOT, str(file.file))
-
-    if not os.path.exists(local_path):
-        raise Http404(f"Local file not found: {local_path}")
-
-    with open(local_path, "rb") as fh:
-        content = fh.read()
-
-    response = HttpResponse(content, content_type="application/octet-stream")
-    response["Content-Disposition"] = f'inline; filename="{os.path.basename(local_path)}"'
-    response["Content-Length"] = len(content)
-    return response
 
 
 class MediaFileView(View):
@@ -84,9 +64,8 @@ class MediaFileView(View):
 
         :returns: Streaming HttpResponse with correct content headers.
         """
-        file = self._get_file_object()
-
-        return _build_file_response(file)
+        file_obj = self._get_file_object()
+        return _build_file_response(file_obj)
 
 
 class RegistrationMediaFileView(View):
@@ -120,7 +99,7 @@ class RegistrationMediaFileView(View):
 
         return registration
 
-    def get(self, request, uuid, *args, **kwargs):
+    def get(self, request, uuid: UUID, *args, **kwargs):
         """Stream a file when a valid participant token is provided."""
         file_obj = get_object_or_404(File, uuid=uuid)
 
@@ -131,27 +110,48 @@ class RegistrationMediaFileView(View):
         return _build_file_response(file_obj)
 
 
-def _build_file_response(file: File) -> HttpResponse:
+def _serve_local_fallback(file_obj: File) -> HttpResponse:
+    """Serve a file directly from the local filesystem (development fallback).
+
+    :param file_obj: The File instance to serve.
+    :returns: HttpResponse with file bytes.
+    :raises Http404: If the local file does not exist.
+    """
+    local_path = os.path.join(settings.MEDIA_ROOT, str(file_obj.file))
+
+    if not os.path.exists(local_path):
+        raise Http404(f"Local file not found: {local_path}")
+
+    with open(local_path, "rb") as fh:
+        content = fh.read()
+
+    response = HttpResponse(content, content_type="application/octet-stream")
+    response["Content-Disposition"] = f'inline; filename="{os.path.basename(local_path)}"'
+    response["Content-Length"] = len(content)
+    return response
+
+
+def _build_file_response(file_obj: File) -> HttpResponse:
     """Build response for a file from S3 with local fallback.
 
-    :param file: File object to stream.
+    :param file_obj: File object to stream.
     :returns: HTTP response containing file bytes.
     """
     try:
-        res = get_s3_response(file.file.name)
+        res = get_s3_response(file_obj.file.name)
         response = HttpResponse(
             res.raw,
             headers={
-                "Content-Disposition": f'inline; filename="{os.path.basename(file.file.name)}"',
+                "Content-Disposition": f'inline; filename="{os.path.basename(file_obj.file.name)}"',
                 "Content-Length": res.headers.get("Content-Length", ""),
                 "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
             },
         )
     except Exception as exc:
-        logger.warning("S3 fetch failed for %s, trying local fallback: %s", file.file.name, exc)
-        response = _serve_local_fallback(file)
+        logger.warning("S3 fetch failed for %s, trying local fallback: %s", file_obj.file.name, exc)
+        response = _serve_local_fallback(file_obj)
 
-    if file.is_public:
+    if file_obj.is_public:
         patch_cache_control(response, public=True, max_age=31536000)
     else:
         add_never_cache_headers(response)

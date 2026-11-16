@@ -2,8 +2,8 @@
 
 import json
 from typing import Any
+from uuid import UUID
 
-from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -12,11 +12,12 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
-from reveng_ai.models import Event, File, Registration, Session
+from reveng_ai.models import Event, Registration
 from reveng_ai.models.event_registrations import (
     EVENT_REGISTRATION_ACCESS_SALT,
     REGISTRATION_FILE_ACCESS_SALT,
 )
+from reveng_ai.services.session_files import get_file_display_name, get_session_files
 from reveng_ai.site.schemas.events import EventSchema, EventsCollectionSchema
 
 from .base import WebView
@@ -58,8 +59,13 @@ class EventListView(WebView):
         )
 
 
+@method_decorator(never_cache, name="dispatch")
 class EventDetailView(WebView):
-    """Detail page for a single event with JSON-LD schema."""
+    """Detail page for a single event with JSON-LD schema.
+
+    Caching is disabled because private session files are only shown to the
+    registrations that may access them.
+    """
 
     template_name = "events/detail.html"
     enable_dev_toggle = True
@@ -86,12 +92,7 @@ class EventDetailView(WebView):
 
         return metadata
 
-    @method_decorator(never_cache)
-    def dispatch(self, request, *args, **kwargs):
-        """Disable per-site cache for permission-sensitive event detail responses."""
-        return super().dispatch(request, *args, **kwargs)
-
-    def get_event(self, uuid: Any) -> Event:
+    def get_event(self, uuid: UUID) -> Event:
         """Fetch the event or raise 404.
 
         :param uuid: The event UUID.
@@ -134,26 +135,18 @@ class EventDetailView(WebView):
         )
         return reverse("registration_media_file", kwargs={"uuid": file_uuid}) + f"?t={token}"
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Display the event detail page."""
         event = self.get_event(uuid)
         registration = self._get_registration_from_token(request, event)
         sessions = list(event.sessions.all())
-        session_files_by_id: dict[int, list[File]] = {}
-
-        if sessions:
-            session_content_type = ContentType.objects.get_for_model(Session)
-            session_files = File.objects.filter(
-                content_type=session_content_type,
-                object_id__in=[session.pk for session in sessions],
-            ).prefetch_related("allowed_groups")
-            for file_obj in session_files:
-                session_files_by_id.setdefault(file_obj.object_id, []).append(file_obj)
+        session_files_by_id = get_session_files(sessions)
 
         for session in sessions:
             visible_files = []
             for file_obj in session_files_by_id.get(session.pk, []):
-                file_obj.display_name = file_obj.label or file_obj.file.name.split("/")[-1]
+                file_obj.content_object = session
+                file_obj.display_name = get_file_display_name(file_obj)
 
                 if file_obj.is_public or file_obj.is_accessible_by_user(request.user):
                     file_obj.programme_url = file_obj.url

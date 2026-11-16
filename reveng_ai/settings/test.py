@@ -22,13 +22,13 @@ PASSWORD_HASHERS = ("django.contrib.auth.hashers.MD5PasswordHasher",)
 # https://docs.djangoproject.com/en/dev/ref/settings/#databases
 
 
-class DisableMigrations(dict):
+class DisableMigrations(dict[str, str | None]):
     """Disable migrations during testing for speed."""
 
-    def __contains__(self, item):
+    def __contains__(self, item: str) -> bool:
         return True
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: str) -> str | None:
         return None
 
 

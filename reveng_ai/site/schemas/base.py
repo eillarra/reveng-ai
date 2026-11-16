@@ -111,3 +111,46 @@ class BaseSchemaSerializer:
             "@type": "BreadcrumbList",
             "itemListElement": breadcrumbs,
         }
+
+    def get_collection_graph(
+        self,
+        *,
+        url_name: str,
+        page_name: str,
+        itemlist_name: str,
+        itemlist_id: str,
+        items: list[dict[str, Any]],
+        breadcrumbs: list[tuple[str, str | None]],
+    ) -> dict[str, Any]:
+        """Build a CollectionPage with an ItemList of the given items.
+
+        :param url_name: URL pattern name of the collection page.
+        :param page_name: Human-readable page name.
+        :param itemlist_name: Human-readable name for the item list.
+        :param itemlist_id: Fragment identifier for the item list node.
+        :param items: ListItem nodes to include.
+        :param breadcrumbs: (name, url) pairs for the breadcrumb trail.
+        :returns: JSON-LD graph with a CollectionPage and ItemList.
+        """
+        page_url = self._reverse(url_name)
+        itemlist_node: dict[str, Any] = {
+            "@type": "ItemList",
+            "@id": f"{page_url}#{itemlist_id}",
+            "name": itemlist_name,
+            "numberOfItems": len(items),
+            "itemListElement": items,
+        }
+        collectionpage_node: dict[str, Any] = {
+            "@type": "CollectionPage",
+            "@id": page_url,
+            "url": page_url,
+            "name": page_name,
+            "isPartOf": {"@id": self._absolute_url("/")},
+            "mainEntity": {"@id": itemlist_node["@id"]},
+            "breadcrumb": self.get_webpage_breadcrumb_list(breadcrumbs),
+        }
+
+        return {
+            "@context": "https://schema.org",
+            "@graph": [collectionpage_node, itemlist_node],
+        }

@@ -85,27 +85,12 @@ class EventsCollectionSchema(BaseSchemaSerializer):
         """
         upcoming_items = self._to_list_items(upcoming_events) if upcoming_events else []
         past_items = self._to_list_items(past_events, offset=len(upcoming_items)) if past_events else []
-        all_items = upcoming_items + past_items
 
-        itemlist_node: dict[str, Any] = {
-            "@type": "ItemList",
-            "@id": self._reverse("event_list") + "#event-list",
-            "name": "RevEngAI events",
-            "numberOfItems": len(all_items),
-            "itemListElement": all_items,
-        }
-
-        collectionpage_node: dict[str, Any] = {
-            "@type": "CollectionPage",
-            "@id": self._reverse("event_list"),
-            "url": self._reverse("event_list"),
-            "name": "Events",
-            "mainEntity": {"@id": itemlist_node["@id"]},
-            "isPartOf": {"@id": self._absolute_url("/")},
-            "breadcrumb": self.get_webpage_breadcrumb_list([("Home", "/"), ("Events", None)]),
-        }
-
-        return {
-            "@context": "https://schema.org",
-            "@graph": [collectionpage_node, itemlist_node],
-        }
+        return self.get_collection_graph(
+            url_name="event_list",
+            page_name="Events",
+            itemlist_name="RevEngAI events",
+            itemlist_id="event-list",
+            items=upcoming_items + past_items,
+            breadcrumbs=[("Home", "/"), ("Events", None)],
+        )

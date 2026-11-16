@@ -14,7 +14,7 @@ Sources: bjorn-reveng-ai@b7e76cc (working tree holds only the new `openspec/` fi
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require a verified email), B35 (`format_html`), B29 (escape JSON-LD), B3 (filter videos), B4 (shorten the public max-age, keep `/files/` out of the page cache), B34 (delete files with their session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B6, B13, B5 + B11, B9, B14, B28.
+- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B3 (filter videos), B4 (shorten public max-age, keep `/files/` out page cache), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B6, B13, B5 + B11, B9, B14, B28.
 
 ## Map
 
@@ -43,7 +43,7 @@ Sources: bjorn-reveng-ai@b7e76cc (working tree holds only the new `openspec/` fi
 | blog               | 4    | partial      | thin   | B3 (bug), B17 (drift), B23 (dead)                                                                                                                               |
 | publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                                                          |
 | site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                                                       |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap), B29 (bug), B36 (bug), B37 (bug)                                                                                                         |
+| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap), B36 (bug), B37 (bug)                                                                                                                    |
 | platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                                                  |
 
 ## Findings — P1: access, exposure and XSS
@@ -55,7 +55,7 @@ Self-service email/password sign-up is open, and email verification is "optional
 - Sign-up open: `ACCOUNT_SIGNUP_FIELDS` with passwords, default adapter (`is_open_for_signup` → True), allauth 65.20.1 `EMAIL_VERIFICATION` = optional.
 - Email-match grant does not check that the email is verified.
 - Proven: the sign-up sets `User.email` (not just the unverified `EmailAddress` row), which is exactly the field `is_accessible_by_user` trusts.
-  Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:111-112, bjorn-reveng-ai:reveng_ai/urls.py:15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:124-130, bjorn-reveng-ai:reveng_ai/site/templates/account/login.html:8-10
+  Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:111-112, bjorn-reveng-ai:reveng_ai/urls.py:15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446, bjorn-reveng-ai:reveng_ai/site/templates/account/login.html:8-10
   Settle: proven — in the test client, POST to `/u/signup/` with `victim@example.com` returns 302, creates a user with that email and an unverified `EmailAddress`, signs it in, and `GET /files/<private session file>` passes the access check (200; S3 mocked, anonymous request 403). Close sign-up (adapter `is_open_for_signup=False`) or require a verified email for the participant grant.
 
 ### B35 · bug · platform, events, event-registration · open
@@ -68,12 +68,12 @@ Three admin columns build links by interpolating staff-entered text into `mark_s
   Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:226-228, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:52-55, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:81-84
   Settle: proven — an event titled `<script>alert("xss")</script>` and a venue named the same render raw in the event changelist, the dashboard and the registration changelist. Use `django.utils.html.format_html` (which escapes arguments) for all three.
 
-### B29 · bug · discoverability · open
+### B29 · bug · discoverability · fixed
 
-The JSON-LD filter only JSON-encodes and then marks the result safe; `ensure_ascii=True` escapes non-ASCII characters but not `<`, so a `</script>` in any staff-entered schema field (event title, summary, description, post title, publication title) closes the script block and injects HTML into every public page carrying that graph. The filter's docstring claims it prevents exactly this.
+The JSON-LD filter JSON-encodes and then marks the result safe; `ensure_ascii=True` escapes non-ASCII characters but not `<`, so a `</script>` in any staff-entered schema field (event title, summary, description, post title, publication title) could close the script block and inject HTML into every public page carrying that graph. The filter now escapes `<`, `>` and `&` before marking the value safe.
 
-Evidence: bjorn-reveng-ai:reveng_ai/site/templatetags/schema_tags.py:12-24, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13
-Settle: proven — `schema_to_json({"name": "</script><script>alert(1)</script>"})` returns the payload unchanged, and an event titled `</script><script>alert(2)</script>` ships the raw closing tag in its page. Escape `<`, `>` and `&` (or use `django.utils.html.json_script`) before marking the value safe.
+Evidence: bjorn-reveng-ai:reveng_ai/site/templatetags/schema_tags.py:12-25, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13
+Settle: fixed in the cleanup branch — `test_schema_filter_escapes_script_breakout` covers a `</script>` payload.
 
 ### B3 · bug · blog · open
 
@@ -106,7 +106,7 @@ File cleanup runs only from the row-deletion signal, and two paths bypass it.
 ### B2 · question · platform, file-access, event-documents · open
 
 The UGent provider's tenant defaults to `organizations` when `UGENT_TENANT_ID` is unset, so any Microsoft work or school account can complete the social sign-in. The provider never marks the email as verified (`MicrosoftGraphProvider` sets no `email_verified`, and no `VERIFIED_EMAIL` is configured), so `EMAIL_AUTHENTICATION=True` does not auto-connect an existing account. The risk is elsewhere: the social sign-up copies the unverified `mail` / `userPrincipalName` claim into `User.email`, and the participant file grant trusts that field. If the env var is missing in production, a tenant that can set a user's `mail` claim to a participant's address can sign in and read that participant's private session files.
-Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:114-120, bjorn-reveng-ai:reveng_ai/models/rel/files.py:124-130
+Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:114-120, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446
 Settle: Confirm `UGENT_TENANT_ID` is set to the UGent tenant in production; if it is, make the setting required instead of defaulting. Also make the grant trust only a verified address: configure `VERIFIED_EMAIL` for the UGent domain (or require a verified `EmailAddress`) so the social claim is checked rather than copied into `User.email` (B1).
 
 ## Findings — P2: correctness and data integrity
@@ -166,7 +166,7 @@ The registration admin declares `sessions` in `Meta.fields` but leaves it out of
 
 - Because `event` is editable while `sessions` is not revalidated, moving a registration to another event leaves the old event's sessions attached — wrong session columns in the reports, and for a signed-in user with that email, continued access to the old event's session files.
 - A moved registration also keeps its spot: `has_spot` is only computed when the row is created, so moving it to a full event overbooks that event.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:33, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:67-72, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:48-53, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:74-82, bjorn-reveng-ai:reveng_ai/models/rel/files.py:124-130
+  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:33, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:67-72, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:48-53, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:74-82, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446
   Settle: Open a registration with sessions in admin (no `sessions` input is rendered); then change its event and re-open it. Add `sessions` to a fieldset and, on an event change, revalidate the sessions and recompute `has_spot`.
 
 ### B28 · bug · events, event-registration · open
@@ -224,10 +224,10 @@ Settle: Save an event that ends before it starts. Validate the date order in `Ev
 
 ### B32 · gap · shared-documents · open
 
-`Folder.parent` has no cycle guard. Setting a folder's parent to itself or to one of its descendants is accepted; `Folder.__str__` then recurses, and the private-area breadcrumb walk (`while current is not None`) never terminates, so the folder page (and any admin page rendering the folder) hangs instead of erroring.
+`Folder.parent` has no cycle guard. Setting a folder's parent to itself or to one of its descendants is accepted; `Folder.__str__` then recurses. The private-area breadcrumb walk now stops on repeated ancestors, so the folder page returns, but admin pages rendering the folder can still recurse.
 
-Evidence: bjorn-reveng-ai:reveng_ai/models/documents.py:24-31, bjorn-reveng-ai:reveng_ai/models/documents.py:46-49, bjorn-reveng-ai:reveng_ai/site/views/private.py:100-116
-Settle: proven — `full_clean()` accepts a self-parent and `str()` raises `RecursionError`; the breadcrumb loop has no visited set, so the folder page would not return. Reject self/descendant parents in `clean()` and guard the walk.
+Evidence: bjorn-reveng-ai:reveng_ai/models/documents.py:24-31, bjorn-reveng-ai:reveng_ai/models/documents.py:46-49, bjorn-reveng-ai:reveng_ai/site/views/private.py:96-113
+Settle: proven — `full_clean()` accepts a self-parent and `str()` raises `RecursionError`; the breadcrumb walk has a visited guard, but self/descendant parents should also be rejected in `clean()`.
 
 ### B10 · bug · event-registration · open
 
@@ -250,11 +250,11 @@ CI does not run the checks AGENTS.md promises. The only workflow runs pytest wit
 
 The blog and publications pages are only partly wired into the agent layer, although the spec requires all three pieces.
 
-- JSON-LD serializers for posts, post lists, publications and publication lists exist and are unit-tested, but no view uses them; the blog and publication pages ship without structured data.
+- JSON-LD serializers for posts, post lists, publications and publication lists are wired into their views; remaining gaps are the missing `llms_kind` / `llms_description` metadata and Markdown representations.
 - Neither page sets `llms_kind` / `llms_description`, so `/llms.txt` files them under a bare "general" heading with no description.
 - Their Markdown representation is missing: there is no `.md` template for them and the optional `markdownify` dependency is not installed, so `Accept: text/markdown` returns 501 for the blog list, a post page and the publications page.
   Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:70, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:68, bjorn-reveng-ai:reveng_ai/site/views/posts.py:12-16, bjorn-reveng-ai:reveng_ai/site/views/publications.py:10-14, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13, bjorn-reveng-ai:pyproject.toml:7-23
-  Settle: proven — `Accept: text/markdown` returns 200 for the homepage and event pages, 501 for `/blog/`, `/blog/<pk>/<slug>/` and `/publications/`; `/llms.txt` lists both under `## general` with no description. Add the markdown extra (or `.md` templates), wire the schemas into the views and set the `llms` metadata.
+  Settle: proven — `Accept: text/markdown` returns 200 for the homepage and event pages, 501 for `/blog/`, `/blog/<pk>/<slug>/` and `/publications/`; `/llms.txt` lists both under `## general` with no description. Add the markdown extra (or `.md` templates) and set the `llms` metadata.
 
 ### B37 · bug · discoverability, events · open
 

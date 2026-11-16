@@ -3,12 +3,65 @@
 from datetime import timedelta
 
 import pytest
+from django.contrib.auth.models import Group
 from django.db import IntegrityError
 from django.utils import timezone
 
 from reveng_ai.models import Registration
 from reveng_ai.models.contents import get_contents
-from tests import ContentFactory, EmailTemplateFactory, RegistrationFactory
+from tests import ContentFactory, EmailTemplateFactory, RegistrationFactory, UserFactory
+
+
+@pytest.mark.django_db
+class TestUserModel:
+    """Tests for the custom user model."""
+
+    def test_group_ids_includes_memberships(self):
+        group = Group.objects.create(name="Board")
+        user = UserFactory.create()
+        user.groups.add(group)
+
+        assert user.group_ids == {group.pk}
+
+    def test_group_names_includes_memberships(self):
+        group = Group.objects.create(name="Board")
+        user = UserFactory.create()
+        user.groups.add(group)
+
+        assert user.group_names == {"Board"}
+
+    def test_group_ids_are_cached_per_instance(self, django_assert_num_queries):
+        group = Group.objects.create(name="Board")
+        user = UserFactory.create()
+        user.groups.add(group)
+
+        with django_assert_num_queries(1):
+            assert user.group_ids == {group.pk}
+
+        with django_assert_num_queries(0):
+            assert user.group_ids == {group.pk}
+
+    def test_group_ids_invalidated_when_groups_change(self):
+        group = Group.objects.create(name="Board")
+        user = UserFactory.create()
+        user.groups.add(group)
+        assert user.group_ids == {group.pk}
+        assert user.group_names == {"Board"}
+
+        user.groups.remove(group)
+
+        assert user.group_ids == set()
+        assert user.group_names == set()
+
+    def test_group_ids_invalidated_on_refresh_from_db(self):
+        group = Group.objects.create(name="Board")
+        user = UserFactory.create()
+        assert user.group_ids == set()
+
+        user.groups.through.objects.create(user=user, group=group)
+        user.refresh_from_db()
+
+        assert user.group_ids == {group.pk}
 
 
 @pytest.mark.django_db

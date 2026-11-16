@@ -16,7 +16,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 PACKAGE_ROOT = BASE_DIR / "reveng_ai"
 SITE_ROOT = PACKAGE_ROOT / "site"
 
-ENV = os.environ.get("DJANGO_ENV", "development")
 DEBUG = True
 
 ADMINS = (("eillarra", "eneko.illarramendi@ugent.be"),)

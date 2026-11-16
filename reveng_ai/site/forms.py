@@ -5,7 +5,7 @@ from django.core import signing
 from django.urls import reverse
 
 from reveng_ai.models import Event, Registration, Session
-from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT, DietaryRequirements
+from reveng_ai.models.event_registrations import DIET_CHOICES, RESEND_CONFIRMATION_SALT, DietaryRequirements
 
 
 class RegistrationForm(forms.ModelForm):
@@ -20,12 +20,6 @@ class RegistrationForm(forms.ModelForm):
     and packed into the JSON ``dietary`` column via
     :class:`DietaryRequirements`.
     """
-
-    DIET_CHOICES = [
-        ("normal", "No preference"),
-        ("vegetarian", "Vegetarian"),
-        ("vegan", "Vegan"),
-    ]
 
     diet = forms.ChoiceField(
         choices=DIET_CHOICES,

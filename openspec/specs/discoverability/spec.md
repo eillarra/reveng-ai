@@ -26,8 +26,6 @@ Currently violated: baseline B37.
 
 The blog list and each blog post, and the publications page, SHALL embed schema.org JSON-LD describing the posts (with a stable id-based identifier) and publications, with breadcrumbs.
 
-Currently violated: baseline B17.
-
 #### Scenario: Blog post page
 
 - **WHEN** a visitor opens a published blog post

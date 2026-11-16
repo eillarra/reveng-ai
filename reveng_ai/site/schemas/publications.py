@@ -92,25 +92,11 @@ class PublicationsCollectionSchema(BaseSchemaSerializer):
             for i, pub in enumerate(all_pubs)
         ]
 
-        itemlist_node: dict[str, Any] = {
-            "@type": "ItemList",
-            "@id": self._reverse("publication_list") + "#publication-list",
-            "name": "RevEngAI Publications",
-            "numberOfItems": len(items),
-            "itemListElement": items,
-        }
-
-        collectionpage_node: dict[str, Any] = {
-            "@type": "CollectionPage",
-            "@id": self._reverse("publication_list"),
-            "url": self._reverse("publication_list"),
-            "name": "Publications",
-            "isPartOf": {"@id": self._absolute_url("/")},
-            "mainEntity": {"@id": itemlist_node["@id"]},
-            "breadcrumb": self.get_webpage_breadcrumb_list([("Home", "/"), ("Publications", None)]),
-        }
-
-        return {
-            "@context": "https://schema.org",
-            "@graph": [collectionpage_node, itemlist_node],
-        }
+        return self.get_collection_graph(
+            url_name="publication_list",
+            page_name="Publications",
+            itemlist_name="RevEngAI Publications",
+            itemlist_id="publication-list",
+            items=items,
+            breadcrumbs=[("Home", "/"), ("Publications", None)],
+        )

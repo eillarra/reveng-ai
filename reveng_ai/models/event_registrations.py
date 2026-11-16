@@ -12,6 +12,12 @@ from .base import BaseModel
 
 Diet = Literal["normal", "vegetarian", "vegan"]
 
+DIET_CHOICES = [
+    ("normal", "No preference"),
+    ("vegetarian", "Vegetarian"),
+    ("vegan", "Vegan"),
+]
+
 EVENT_REGISTRATION_ACCESS_SALT = "event-registration-access"
 RESEND_CONFIRMATION_SALT = "resend-confirmation"
 REGISTRATION_FILE_ACCESS_SALT = "registration-file-access"

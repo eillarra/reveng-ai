@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from tests import (
     EmailTemplateFactory,
     EventFactory,
+    FolderFactory,
     PlaceFactory,
     PostFactory,
     RegistrationFactory,
@@ -119,12 +120,13 @@ class TestAdminSmoke:
         assert response.status_code == 200
         assert f'href="/admin/reveng_ai/place/{place.pk}/change/"' in response.content.decode()
 
-    def test_registration_change_form_renders(self, admin_client):
+    def test_registration_change_form_uses_shared_diet_choices(self, admin_client):
         registration = RegistrationFactory.create()
 
         response = admin_client.get(f"/admin/reveng_ai/registration/{registration.pk}/change/")
 
         assert response.status_code == 200
+        assert b"No preference" in response.content
 
     @pytest.mark.parametrize(
         ("action_name", "expected_sheets"),
@@ -175,6 +177,14 @@ class TestAdminSmoke:
         response = admin_client.get(f"/admin/reveng_ai/post/{post.pk}/change/")
 
         assert response.status_code == 200
+
+    def test_folder_change_form_renders_with_file_inline(self, admin_client):
+        folder = FolderFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/folder/{folder.pk}/change/")
+
+        assert response.status_code == 200
+        assert b"reveng_ai-file-content_type-object_id-TOTAL_FORMS" in response.content
 
     def test_email_template_change_form_has_no_markdown_preview(self, admin_client):
         email_template = EmailTemplateFactory.create()

@@ -16,7 +16,7 @@ from django.utils import timezone
 from reveng_ai.models import Event, FeeConfig, File, Session
 from reveng_ai.models.event_registrations import DietaryRequirements
 from reveng_ai.site.admin.events import EventAdmin
-from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory
+from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory, UserFactory
 
 
 @pytest.mark.django_db
@@ -160,6 +160,7 @@ class TestEventModel:
         assert schema["name"] == "Kick-off"
         assert schema["startDate"] == "2026-03-15"
         assert schema["description"] == "A short summary."
+        assert "offers" not in schema
 
     def test_event_schema_org_falls_back_to_description(self):
         event = EventFactory.create(
@@ -519,6 +520,80 @@ class TestSessionModel:
         assert optional in registration.sessions.all()
         assert registration in optional.registrations.all()
 
+    def test_has_participant_is_cached_per_session(self, django_assert_num_queries):
+        session = SessionFactory.create()
+        user = UserFactory.create(email="participant@example.com")
+        registration = RegistrationFactory.create(
+            event=session.event, email=user.email, is_confirmed=True, has_spot=True
+        )
+        registration.sessions.add(session)
+
+        with django_assert_num_queries(1):
+            assert session.has_participant(user) is True
+
+        with django_assert_num_queries(0):
+            assert session.has_participant(user) is True
+
+    def test_has_participant_requires_confirmation_and_spot(self):
+        user = UserFactory.create(email="participant@example.com")
+
+        unconfirmed_event = EventFactory.create()
+        unconfirmed_session = SessionFactory.create(event=unconfirmed_event)
+        unconfirmed = RegistrationFactory.create(
+            event=unconfirmed_event, email=user.email, is_confirmed=False, has_spot=True
+        )
+        unconfirmed.sessions.add(unconfirmed_session)
+
+        waitlisted_event = EventFactory.create()
+        waitlisted_session = SessionFactory.create(event=waitlisted_event)
+        waitlisted = RegistrationFactory.create(
+            event=waitlisted_event, email=user.email, is_confirmed=True, has_spot=False
+        )
+        waitlisted.sessions.add(waitlisted_session)
+
+        assert unconfirmed_session.has_participant(user) is False
+        assert waitlisted_session.has_participant(user) is False
+
+    def test_has_participant_is_case_insensitive(self):
+        session = SessionFactory.create()
+        user = UserFactory.create(email="Participant@Example.com")
+        registration = RegistrationFactory.create(
+            event=session.event, email="participant@example.com", is_confirmed=True, has_spot=True
+        )
+        registration.sessions.add(session)
+
+        assert session.has_participant(user) is True
+
+    def test_has_participant_requires_the_session(self):
+        session = SessionFactory.create()
+        other_session = SessionFactory.create(event=session.event)
+        user = UserFactory.create(email="participant@example.com")
+        registration = RegistrationFactory.create(
+            event=session.event, email=user.email, is_confirmed=True, has_spot=True
+        )
+        registration.sessions.add(other_session)
+
+        assert session.has_participant(user) is False
+
+    def test_has_participant_without_email(self):
+        session = SessionFactory.create()
+        user = UserFactory.create(email="")
+
+        assert session.has_participant(user) is False
+
+    def test_has_participant_cache_cleared_on_refresh(self):
+        session = SessionFactory.create()
+        user = UserFactory.create(email="participant@example.com")
+        assert session.has_participant(user) is False
+
+        registration = RegistrationFactory.create(
+            event=session.event, email=user.email, is_confirmed=True, has_spot=True
+        )
+        registration.sessions.add(session)
+        session.refresh_from_db()
+
+        assert session.has_participant(user) is True
+
 
 @pytest.mark.django_db
 class TestEventViews:
@@ -551,6 +626,7 @@ class TestEventViews:
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
         assert response.status_code == 200
         assert b"Kick-off" in response.content
+        assert "no-cache" in response["Cache-Control"]
 
     def test_event_detail_has_json_ld(self):
         event = EventFactory.create(title="Demo Day")

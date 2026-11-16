@@ -9,19 +9,13 @@ from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin
 
 from reveng_ai.models import Registration
-from reveng_ai.models.event_registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import DIET_CHOICES, DietaryRequirements
 
 from .base import metadata_tab
 
 
 class RegistrationForm(forms.ModelForm):
     """Admin form that exposes DietaryRequirements fields as native form fields."""
-
-    DIET_CHOICES = [
-        ("normal", "Normal"),
-        ("vegetarian", "Vegetarian"),
-        ("vegan", "Vegan"),
-    ]
 
     dietary_diet = forms.ChoiceField(choices=DIET_CHOICES, required=False, label="Diet")
     dietary_other = forms.CharField(

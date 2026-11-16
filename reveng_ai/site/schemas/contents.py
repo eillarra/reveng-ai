@@ -90,25 +90,11 @@ class PostsCollectionSchema(BaseSchemaSerializer):
             for i, post in enumerate(posts or [])
         ]
 
-        itemlist_node: dict[str, Any] = {
-            "@type": "ItemList",
-            "@id": self._reverse("post_list") + "#post-list",
-            "name": "RevEngAI Blog",
-            "numberOfItems": len(items),
-            "itemListElement": items,
-        }
-
-        collectionpage_node: dict[str, Any] = {
-            "@type": "CollectionPage",
-            "@id": self._reverse("post_list"),
-            "url": self._reverse("post_list"),
-            "name": "Blog",
-            "isPartOf": {"@id": self._absolute_url("/")},
-            "mainEntity": {"@id": itemlist_node["@id"]},
-            "breadcrumb": self.get_webpage_breadcrumb_list([("Home", "/"), ("Blog", None)]),
-        }
-
-        return {
-            "@context": "https://schema.org",
-            "@graph": [collectionpage_node, itemlist_node],
-        }
+        return self.get_collection_graph(
+            url_name="post_list",
+            page_name="Blog",
+            itemlist_name="RevEngAI Blog",
+            itemlist_id="post-list",
+            items=items,
+            breadcrumbs=[("Home", "/"), ("Blog", None)],
+        )

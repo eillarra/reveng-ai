@@ -9,6 +9,7 @@ from django.core.exceptions import DisallowedHost, ImproperlyConfigured
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
+from sentry_sdk.types import Event, Hint
 
 from reveng_ai.services.s3 import S3_CLIENT_CONFIG
 
@@ -57,12 +58,11 @@ STORAGES = {
 # https://github.com/getsentry/sentry-python/issues/149#issuecomment-1056642777
 
 
-def before_send(event, hint):
+def before_send(event: Event, hint: Hint) -> Event | None:
     """Filter out noisy exceptions from Sentry."""
     if "exc_info" in hint:
-        errors_to_ignore = (DisallowedHost,)
-        exc_type, exc_value, tb = hint["exc_info"]
-        if isinstance(exc_value, errors_to_ignore):
+        _, exc_value, _ = hint["exc_info"]
+        if isinstance(exc_value, DisallowedHost):
             return None
     return event
 

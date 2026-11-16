@@ -10,6 +10,7 @@ from reveng_ai.site.schemas.contents import PostSchema, PostsCollectionSchema
 from reveng_ai.site.schemas.publications import PublicationSchema, PublicationsCollectionSchema
 from reveng_ai.site.sitemaps.events import EventsSitemap
 from reveng_ai.site.sitemaps.pages import PagesSitemap
+from reveng_ai.site.templatetags.schema_tags import schema_to_json
 from tests import EventFactory, PostFactory, PublicationFactory
 
 
@@ -55,6 +56,19 @@ class TestPostViews:
         assert response.status_code == 200
         assert post.title.encode() in response.content
         assert post.content.encode() in response.content
+        assert b"application/ld+json" in response.content
+        assert b"BlogPosting" in response.content
+        assert response.context["schema"]["@graph"][0]["@type"] == "BlogPosting"
+
+    def test_post_list_includes_schema_json(self, client):
+        PostFactory.create(is_published=True, published_at=timezone.now())
+
+        response = client.get(reverse("post_list"))
+
+        assert response.status_code == 200
+        assert b"application/ld+json" in response.content
+        assert b"ItemList" in response.content
+        assert response.context["schema"]["@graph"][1]["@type"] == "ItemList"
 
 
 @pytest.mark.django_db
@@ -72,6 +86,16 @@ class TestPublicationViews:
         assert external_publication.title.encode() in response.content
         assert list(response.context["own_publications"]) == [own_publication]
         assert list(response.context["external_publications"]) == [external_publication]
+
+    def test_publication_list_includes_schema_json(self, client):
+        PublicationFactory.create(title="Schema Publication", is_own=True)
+
+        response = client.get(reverse("publication_list"))
+
+        assert response.status_code == 200
+        assert b"application/ld+json" in response.content
+        assert b"ScholarlyArticle" in response.content
+        assert response.context["schema"]["@graph"][1]["@type"] == "ItemList"
 
 
 @pytest.mark.django_db
@@ -105,6 +129,12 @@ class TestPublicSchemas:
         item_list = graph["@graph"][1]
         assert item_list["numberOfItems"] == 1
         assert item_list["itemListElement"][0]["item"]["name"] == post.title
+
+    def test_schema_filter_escapes_script_breakout(self):
+        payload = schema_to_json({"name": "</script><script>alert(1)</script>"})
+
+        assert "</script>" not in payload
+        assert "\\u003c/script\\u003e" in payload
 
     def test_publication_schema_prefers_doi_and_adds_abstract(self):
         publication = PublicationFactory.create(

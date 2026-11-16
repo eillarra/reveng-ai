@@ -148,6 +148,20 @@ class TestEventSessionsReport:
         event = EventFactory.create(title="Big Conference")
         assert EventSessionsReport(event).get_filename() == "big-conference-sessions"
 
+    def test_report_does_not_query_per_session(self, django_assert_num_queries):
+        event = EventFactory.create()
+        session_a = SessionFactory.create(event=event)
+        session_b = SessionFactory.create(event=event)
+        registration_a = RegistrationFactory.create(event=event)
+        registration_a.sessions.add(session_a)
+        registration_b = RegistrationFactory.create(event=event)
+        registration_b.sessions.add(session_b)
+
+        with django_assert_num_queries(2):
+            sheets = EventSessionsReport(event).get_sheets()
+
+        assert len(sheets) == 2
+
 
 @pytest.mark.django_db
 class TestEventFullReport:

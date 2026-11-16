@@ -47,6 +47,7 @@ class TestPrivateArea:
 
         assert response.status_code == 200
         assert b"Private Area" in response.content
+        assert "no-cache" in response["Cache-Control"]
 
     def test_ugent_provider_login_page_uses_site_template(self, client):
         """The social provider login confirmation page should use project styling."""
@@ -159,6 +160,46 @@ class TestPrivateArea:
         assert b"Private area" in response.content
         assert b"Parent Folder" in response.content
         assert b"Child Folder" in response.content
+        assert "no-cache" in response["Cache-Control"]
+
+    def test_private_folder_view_skips_hidden_ancestors_in_breadcrumbs(self, client):
+        """Ancestors the user cannot see are left out of the breadcrumb chain."""
+        visible_group = Group.objects.create(name="Visible Group")
+        hidden_group = Group.objects.create(name="Hidden Group")
+
+        grandparent = FolderFactory.create(name="Hidden Grandparent")
+        grandparent.allowed_groups.add(hidden_group)
+        parent = FolderFactory.create(name="Visible Parent", parent=grandparent)
+        parent.allowed_groups.add(visible_group)
+        child = FolderFactory.create(name="Visible Child", parent=parent)
+        child.allowed_groups.add(visible_group)
+
+        user = UserFactory.create(email="member@ugent.be")
+        user.groups.add(visible_group)
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": child.uuid}))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Visible Parent" in content
+        assert "Visible Child" in content
+        assert "Hidden Grandparent" not in content
+
+    def test_private_folder_view_handles_parent_cycles(self, client):
+        """A corrupt parent chain must not hang the breadcrumb walk."""
+        folder_a = FolderFactory.create(name="Folder A", is_public=True)
+        folder_b = FolderFactory.create(name="Folder B", parent=folder_a, is_public=True)
+        folder_a.parent = folder_b
+        folder_a.save(update_fields=["parent"])
+
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": folder_a.uuid}))
+
+        assert response.status_code == 200
+        assert b"Folder A" in response.content
 
     def test_private_events_lists_all_events_with_date_prefix(self, client):
         visible_event = EventFactory.create(title="Visible Event")
@@ -208,3 +249,4 @@ class TestPrivateArea:
         assert b"Session B" in response.content
         assert b"Public A" in response.content
         assert b"Public B" in response.content
+        assert "no-cache" in response["Cache-Control"]

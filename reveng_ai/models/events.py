@@ -72,7 +72,7 @@ class Place(BaseModel):
 
         :returns: Dictionary with schema.org Place properties.
         """
-        data: dict = {
+        data: dict[str, Any] = {
             "@type": self.schema_org_type,
             "name": self.name,
         }
@@ -348,8 +348,9 @@ class Event(BaseModel):
         elif self.external_location:
             data["location"] = {"@type": "Place", "name": self.external_location}
 
-        if not self.is_free:
-            fees = self.fees
+        fees = self.fees
+
+        if fees.regular:
             data["offers"] = {
                 "@type": "Offer",
                 "price": fees.regular,
@@ -415,6 +416,35 @@ class Session(BaseModel):
     def is_private(self) -> bool:
         """Return True if the session requires an invite code."""
         return self.visibility == self.Visibility.PRIVATE
+
+    def refresh_from_db(self, *args: Any, **kwargs: Any) -> None:
+        """Refresh the instance and drop cached participant access."""
+        super().refresh_from_db(*args, **kwargs)
+        self.__dict__.pop("_participant_cache", None)
+
+    def has_participant(self, user: object) -> bool:
+        """Whether a signed-in user's email matches a confirmed registration.
+
+        Results are cached on this instance so checking several files of the
+        same session does not repeat the query. The cache is cleared when the
+        instance is refreshed from the database.
+
+        :param user: The signed-in user to check.
+        :returns: True when a confirmed, spot-holding registration uses the
+            user's email.
+        """
+        email = (getattr(user, "email", "") or "").strip()
+
+        if not email:
+            return False
+
+        cache_key = email.casefold()
+        cache = self.__dict__.setdefault("_participant_cache", {})
+
+        if cache_key not in cache:
+            cache[cache_key] = self.registrations.filter(email__iexact=email, is_confirmed=True, has_spot=True).exists()
+
+        return cache[cache_key]
 
     def to_schema_org(self) -> dict[str, Any]:
         """Serialize to a schema.org Event object for JSON-LD.

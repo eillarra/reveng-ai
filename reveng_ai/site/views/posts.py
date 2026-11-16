@@ -1,10 +1,13 @@
 """Blog post views."""
 
+from typing import Any
+
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
 from reveng_ai.models import Post
+from reveng_ai.site.schemas.contents import PostSchema, PostsCollectionSchema
 
 from .base import WebView
 
@@ -14,6 +17,7 @@ class PostListView(WebView):
 
     template_name = "posts/list.html"
     page_title = "Blog — RevEngAI"
+    schema_class = PostsCollectionSchema
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the post list page.
@@ -22,7 +26,7 @@ class PostListView(WebView):
         :returns: Rendered response with all published posts.
         """
         posts = Post.objects.filter(is_published=True).select_related("author")
-        return self.render(request, {"posts": posts})
+        return self.render(request, {"posts": posts}, posts=posts)
 
 
 class PostDetailView(WebView):
@@ -47,7 +51,19 @@ class PostDetailView(WebView):
         return self.render(
             request,
             {"post": post, "public_files": public_files, "page_title": f"{post.title} — RevEngAI"},
+            post=post,
         )
+
+    def get_schema(self, request: HttpRequest, **kwargs: Any) -> dict[str, Any] | None:
+        """Build the BlogPosting schema for the current post.
+
+        :param request: The incoming HTTP request.
+        :returns: JSON-LD graph for the post.
+        """
+        post = kwargs.get("post")
+        if not isinstance(post, Post):
+            return None
+        return PostSchema(request, post).to_graph()
 
     def get_page_title(self) -> str:
         """Return a generic fallback title (overridden per post in get()).

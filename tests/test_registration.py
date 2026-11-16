@@ -17,6 +17,17 @@ from tests import EventFactory, RegistrationFactory, SessionFactory
 pytestmark = pytest.mark.usefixtures("email_templates")
 
 
+def registration_payload(**overrides: object) -> dict[str, object]:
+    """Build a registration POST payload with reusable defaults."""
+    payload: dict[str, object] = {
+        "name": "Jane Doe",
+        "email": "jane@example.com",
+        "affiliation": "Stanford",
+    }
+    payload.update(overrides)
+    return payload
+
+
 @pytest.mark.django_db
 class TestRegistrationFlow:
     """Tests for the full registration workflow."""
@@ -45,7 +56,7 @@ class TestRegistrationFlow:
         client = Client()
         response = client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {"name": "Eve", "email": "eve@example.com", "affiliation": "EPFL"},
+            registration_payload(name="Eve", email="eve@example.com", affiliation="EPFL"),
         )
         assert response.status_code == 410
         assert Registration.objects.count() == 0
@@ -67,11 +78,7 @@ class TestRegistrationFlow:
         client = Client()
         response = client.post(
             self._register_url(event),
-            {
-                "name": "Jane Doe",
-                "email": "jane@example.com",
-                "affiliation": "Stanford",
-            },
+            registration_payload(),
         )
 
         assert Registration.objects.count() == 1
@@ -88,11 +95,7 @@ class TestRegistrationFlow:
         client = Client()
         client.post(
             self._register_url(event),
-            {
-                "name": "Jane Doe",
-                "email": "jane@example.com",
-                "affiliation": "Stanford",
-            },
+            registration_payload(),
         )
 
         assert len(mail.outbox) == 1
@@ -108,11 +111,7 @@ class TestRegistrationFlow:
         client = Client()
         response = client.post(
             self._register_url(event),
-            {
-                "name": "",
-                "email": "invalid",
-                "affiliation": "",
-            },
+            registration_payload(name="", email="invalid", affiliation=""),
         )
         assert response.status_code == 200
         assert Registration.objects.count() == 0
@@ -122,13 +121,13 @@ class TestRegistrationFlow:
         client = Client()
         client.post(
             self._register_url(event),
-            {"name": "Jane Doe", "email": "jane@example.com", "affiliation": "Stanford"},
+            registration_payload(),
         )
         assert Registration.objects.count() == 1
 
         response = client.post(
             self._register_url(event),
-            {"name": "Jane Doe Again", "email": "jane@example.com", "affiliation": "Stanford"},
+            registration_payload(name="Jane Doe Again"),
         )
         assert response.status_code == 200
         assert Registration.objects.count() == 1
@@ -146,11 +145,7 @@ class TestRegistrationFlow:
         ):
             response = client.post(
                 self._register_url(event),
-                {
-                    "name": "Jane Doe",
-                    "email": existing.email,
-                    "affiliation": "Stanford",
-                },
+                registration_payload(email=existing.email),
             )
 
         assert response.status_code == 302
@@ -166,6 +161,7 @@ class TestRegistrationFlow:
         assert response.status_code == 200
         registration.refresh_from_db()
         assert registration.is_confirmed is True
+        assert b"Your registration has been updated." not in response.content
 
     def test_manage_page_update(self):
         registration = RegistrationFactory.create(name="Original Name")
@@ -179,6 +175,7 @@ class TestRegistrationFlow:
         assert response.status_code == 200
         registration.refresh_from_db()
         assert registration.name == "Updated Name"
+        assert b"Your registration has been updated." in response.content
 
     def test_registration_deletion(self):
         registration = RegistrationFactory.create()
@@ -237,13 +234,13 @@ class TestDietaryRequirementsForm:
         client = Client()
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {
-                "name": "Alice",
-                "email": "alice@example.com",
-                "affiliation": "MIT",
-                "diet": "vegetarian",
-                "dietary_other": "gluten-free, nut allergy",
-            },
+            registration_payload(
+                name="Alice",
+                email="alice@example.com",
+                affiliation="MIT",
+                diet="vegetarian",
+                dietary_other="gluten-free, nut allergy",
+            ),
         )
 
         registration = Registration.objects.first()
@@ -256,12 +253,12 @@ class TestDietaryRequirementsForm:
         client = Client()
         client.post(
             reverse("registration_manage", kwargs={"uuid": registration.uuid}),
-            {
-                "name": registration.name,
-                "email": registration.email,
-                "affiliation": registration.affiliation,
-                "diet": "vegan",
-            },
+            registration_payload(
+                name=registration.name,
+                email=registration.email,
+                affiliation=registration.affiliation,
+                diet="vegan",
+            ),
         )
 
         registration.refresh_from_db()
@@ -302,7 +299,7 @@ class TestSessionSelection:
 
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {"name": "Bob", "email": "bob@example.com", "affiliation": "ETH"},
+            registration_payload(name="Bob", email="bob@example.com", affiliation="ETH"),
         )
 
         registration = Registration.objects.first()
@@ -315,12 +312,12 @@ class TestSessionSelection:
 
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {
-                "name": "Bob",
-                "email": "bob@example.com",
-                "affiliation": "ETH",
-                "sessions": [optional.pk],
-            },
+            registration_payload(
+                name="Bob",
+                email="bob@example.com",
+                affiliation="ETH",
+                sessions=[optional.pk],
+            ),
         )
 
         registration = Registration.objects.first()
@@ -344,12 +341,12 @@ class TestSessionSelection:
 
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {
-                "name": "Charlie",
-                "email": "charlie@example.com",
-                "affiliation": "EPFL",
-                f"invite_code_{private.pk}": private.invite_code,
-            },
+            registration_payload(
+                name="Charlie",
+                email="charlie@example.com",
+                affiliation="EPFL",
+                **{f"invite_code_{private.pk}": private.invite_code},
+            ),
         )
 
         registration = Registration.objects.first()
@@ -362,12 +359,12 @@ class TestSessionSelection:
 
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {
-                "name": "Charlie",
-                "email": "charlie@example.com",
-                "affiliation": "EPFL",
-                f"invite_code_{private.pk}": "WRONGCODE",
-            },
+            registration_payload(
+                name="Charlie",
+                email="charlie@example.com",
+                affiliation="EPFL",
+                **{f"invite_code_{private.pk}": "WRONGCODE"},
+            ),
         )
 
         registration = Registration.objects.first()
@@ -381,13 +378,15 @@ class TestSessionSelection:
 
         client.post(
             reverse("registration_create", kwargs={"uuid": event.uuid}),
-            {
-                "name": "Dana",
-                "email": "dana@example.com",
-                "affiliation": "TU Delft",
-                f"invite_code_{private_a.pk}": private_a.invite_code,
-                f"invite_code_{private_b.pk}": "WRONGCODE",
-            },
+            registration_payload(
+                name="Dana",
+                email="dana@example.com",
+                affiliation="TU Delft",
+                **{
+                    f"invite_code_{private_a.pk}": private_a.invite_code,
+                    f"invite_code_{private_b.pk}": "WRONGCODE",
+                },
+            ),
         )
 
         registration = Registration.objects.first()
@@ -467,3 +466,37 @@ class TestRegistrationCalendar:
         client = Client()
         response = client.get(reverse("registration_calendar", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"}))
         assert response.status_code == 404
+
+    def test_calendar_filename_is_sanitized(self):
+        event = EventFactory.create(title="Kick-off / Demo")
+        session = SessionFactory.create(event=event)
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert response["Content-Disposition"] == 'attachment; filename="kick-off-demo.ics"'
+
+    def test_calendar_filename_is_truncated(self):
+        event = EventFactory.create(title="x" * 200)
+        session = SessionFactory.create(event=event)
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        filename = response["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
+        assert filename == f"{'x' * 100}.ics"
+
+    def test_calendar_filename_falls_back_when_title_has_no_slug(self):
+        event = EventFactory.create(title="***")
+        session = SessionFactory.create(event=event)
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+
+        client = Client()
+        response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert response["Content-Disposition"] == 'attachment; filename="event.ics"'

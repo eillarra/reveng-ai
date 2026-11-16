@@ -122,7 +122,7 @@ class EventSessionsReport(_EventReport):
         :param session: The session instance.
         :returns: ExcelSheet with registrant data for this session.
         """
-        registrations = session.registrations.select_related("event").order_by("created_at")
+        registrations = sorted(session.registrations.all(), key=lambda registration: registration.created_at)
 
         headers = ["Name", "Email", "Affiliation", "Status", "Dietary"]
         rows = [

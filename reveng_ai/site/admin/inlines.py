@@ -6,12 +6,17 @@ from unfold.admin import StackedInline
 from reveng_ai.models import Comment, File, RelatedVideo
 
 
-class FileInline(GenericStackedInline, StackedInline):
-    """Generic inline for file attachments."""
+class BaseFileInline(GenericStackedInline, StackedInline):
+    """Shared configuration for generic file inlines."""
 
     model = File
     extra = 0
     fields = ("file", "label", "is_public", "allowed_groups")
+
+
+class FileInline(BaseFileInline):
+    """Generic inline for file attachments."""
+
     ordering_field = "position"
 
 

@@ -1,20 +1,18 @@
 """Django admin configuration for the Folder model."""
 
 from django.contrib import admin
-from django.contrib.contenttypes.admin import GenericStackedInline
-from unfold.admin import ModelAdmin, StackedInline, TabularInline
+from unfold.admin import ModelAdmin, TabularInline
 
-from reveng_ai.models import File, Folder
+from reveng_ai.models import Folder
+
+from .inlines import BaseFileInline
 
 
-class FolderFileInline(GenericStackedInline, StackedInline):
-    """Folder-specific file inline with reduced metadata fields."""
+class FolderFileInline(BaseFileInline):
+    """Folder-specific file inline, ordered by label rather than position."""
 
     tab = True
-    model = File
-    extra = 0
     ordering = ("label", "file")
-    fields = ("file", "label", "is_public", "allowed_groups")
 
 
 class SubfolderInline(TabularInline):

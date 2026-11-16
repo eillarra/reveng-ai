@@ -23,7 +23,7 @@ from reveng_ai.services.s3 import delete_s3_object
 logger = logging.getLogger(__name__)
 
 
-EVENT_TRUSTED_GROUP_NAMES = {"Project Support Group"}
+EVENT_TRUSTED_GROUP_NAMES = {"project support group"}
 
 
 def get_upload_path(instance: File, filename: str) -> str:
@@ -117,29 +117,24 @@ class File(BaseModel):
 
         parent_object = self.content_object
         is_session_file = self.content_type.model == "session" and parent_object is not None
-        is_session_participant = False
-        is_event_trusted_group_member = False
-        if is_session_file:
-            is_event_trusted_group_member = user.groups.filter(name__in=EVENT_TRUSTED_GROUP_NAMES).exists()
-            user_email = (getattr(user, "email", "") or "").strip()
-            if user_email:
-                is_session_participant = bool(
-                    parent_object.registrations.filter(
-                        email__iexact=user_email, is_confirmed=True, has_spot=True
-                    ).exists()
-                )
+        is_session_participant = parent_object.has_participant(user) if is_session_file else False
+        is_event_trusted_group_member = (
+            bool({name.strip().casefold() for name in getattr(user, "group_names", set())} & EVENT_TRUSTED_GROUP_NAMES)
+            if is_session_file
+            else False
+        )
 
         if self.pk:
-            file_group_ids = list(self.allowed_groups.values_list("id", flat=True))
+            file_group_ids = {group.pk for group in self.allowed_groups.all()}
             if file_group_ids:
-                if user.groups.filter(id__in=file_group_ids).exists():
+                if getattr(user, "group_ids", set()) & file_group_ids:
                     return True
                 return is_session_participant or is_event_trusted_group_member
 
         if parent_object is not None and hasattr(parent_object, "allowed_groups"):
-            folder_group_ids = list(parent_object.allowed_groups.values_list("id", flat=True))
+            folder_group_ids = {group.pk for group in parent_object.allowed_groups.all()}
             if folder_group_ids:
-                return bool(user.groups.filter(id__in=folder_group_ids).exists())
+                return bool(getattr(user, "group_ids", set()) & folder_group_ids)
 
         return is_session_participant or is_event_trusted_group_member
 

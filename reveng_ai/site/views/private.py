@@ -1,10 +1,11 @@
 """Authenticated-only private area views."""
 
 from collections.abc import Iterable
+from uuid import UUID
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.defaultfilters import filesizeformat
@@ -12,7 +13,8 @@ from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
-from reveng_ai.models import Event, File, Folder, Session, User
+from reveng_ai.models import Event, File, Folder, User
+from reveng_ai.services.session_files import get_file_display_name, get_session_files
 
 from .base import WebView
 
@@ -27,11 +29,12 @@ def _folder_is_accessible(folder: Folder, user: User) -> bool:
     if folder.is_public:
         return True
 
-    group_ids = list(folder.allowed_groups.values_list("id", flat=True))
+    group_ids = {group.pk for group in folder.allowed_groups.all()}
+
     if not group_ids:
         return False
 
-    return bool(user.groups.filter(id__in=group_ids).exists())
+    return bool(getattr(user, "group_ids", set()) & group_ids)
 
 
 def _set_display_metadata(file_obj: File) -> None:
@@ -39,24 +42,21 @@ def _set_display_metadata(file_obj: File) -> None:
 
     :param file_obj: The file to annotate in place.
     """
-    file_obj.display_name = file_obj.label or file_obj.file.name.split("/")[-1]
+    file_obj.display_name = get_file_display_name(file_obj)
+
     try:
         file_obj.display_size = filesizeformat(file_obj.file.size)
     except Exception:
         file_obj.display_size = "size unavailable"
 
 
+@method_decorator(never_cache, name="dispatch")
 class PrivateAreaView(LoginRequiredMixin, WebView):
     """Private area landing page with top-level accessible folders."""
 
     template_name = "private/index.html"
     page_title = "Private Area - RevEngAI"
     include_in_llms = False
-
-    @method_decorator(never_cache)
-    def dispatch(self, request, *args, **kwargs):
-        """Disable cache for user-specific private content."""
-        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the private area landing page.
@@ -75,17 +75,13 @@ class PrivateAreaView(LoginRequiredMixin, WebView):
         return self.render(request, {"document_entries": document_entries})
 
 
+@method_decorator(never_cache, name="dispatch")
 class PrivateFolderView(LoginRequiredMixin, WebView):
     """Folder detail view for private-area file navigation."""
 
     template_name = "private/folder.html"
     page_title = "Private Area - RevEngAI"
     include_in_llms = False
-
-    @method_decorator(never_cache)
-    def dispatch(self, request, *args, **kwargs):
-        """Disable cache for user/group-scoped folder visibility."""
-        return super().dispatch(request, *args, **kwargs)
 
     @staticmethod
     def _visible_folders(folders: Iterable[Folder], user: User) -> list[Folder]:
@@ -106,8 +102,10 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         """
         chain: list[Folder] = []
         current: Folder | None = folder
+        seen: set[int] = set()
 
-        while current is not None:
+        while current is not None and current.pk not in seen:
+            seen.add(current.pk)
             if _folder_is_accessible(current, user):
                 chain.append(current)
             current = current.parent
@@ -115,7 +113,7 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         chain.reverse()
         return chain
 
-    def get(self, request: HttpRequest, uuid) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Render a private folder with visible subfolders and files.
 
         :param request: Incoming HTTP request.
@@ -124,17 +122,30 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         :raises PermissionDenied: If the folder is not accessible.
         """
         folder = get_object_or_404(
-            Folder.objects.prefetch_related("allowed_groups", "subfolders", "rel_files"), uuid=uuid
+            Folder.objects.prefetch_related(
+                "allowed_groups",
+                "subfolders__allowed_groups",
+                Prefetch(
+                    "rel_files",
+                    queryset=File.objects.select_related("content_type").prefetch_related("allowed_groups"),
+                ),
+            ),
+            uuid=uuid,
         )
 
         if not _folder_is_accessible(folder, request.user):
             raise PermissionDenied("You do not have permission to access this folder.")
 
         subfolders = sorted(
-            self._visible_folders(folder.subfolders.all().prefetch_related("allowed_groups"), request.user),
+            self._visible_folders(folder.subfolders.all(), request.user),
             key=lambda item: item.name.lower(),
         )
-        files = [file_obj for file_obj in folder.rel_files.all() if file_obj.is_accessible_by_user(request.user)]
+        files: list[File] = []
+
+        for file_obj in folder.rel_files.all():
+            file_obj.content_object = folder
+            if file_obj.is_accessible_by_user(request.user):
+                files.append(file_obj)
 
         for file_obj in files:
             _set_display_metadata(file_obj)
@@ -152,17 +163,13 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         )
 
 
+@method_decorator(never_cache, name="dispatch")
 class PrivateEventListView(LoginRequiredMixin, WebView):
     """Virtual list of events for documents navigation."""
 
     template_name = "private/events.html"
     page_title = "Private Area - RevEngAI"
     include_in_llms = False
-
-    @method_decorator(never_cache)
-    def dispatch(self, request, *args, **kwargs):
-        """Disable cache for private event documents listing."""
-        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render all events with a date-prefixed display label.
@@ -174,6 +181,7 @@ class PrivateEventListView(LoginRequiredMixin, WebView):
         return self.render(request, {"events": events})
 
 
+@method_decorator(never_cache, name="dispatch")
 class PrivateEventFilesView(LoginRequiredMixin, WebView):
     """Virtual session-grouped file list for one event."""
 
@@ -181,12 +189,7 @@ class PrivateEventFilesView(LoginRequiredMixin, WebView):
     page_title = "Private Area - RevEngAI"
     include_in_llms = False
 
-    @method_decorator(never_cache)
-    def dispatch(self, request, *args, **kwargs):
-        """Disable cache for private event file visibility based on ACLs."""
-        return super().dispatch(request, *args, **kwargs)
-
-    def get(self, request: HttpRequest, uuid) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Render accessible files for an event grouped by session.
 
         :param request: Incoming HTTP request.
@@ -195,30 +198,23 @@ class PrivateEventFilesView(LoginRequiredMixin, WebView):
         """
         event = get_object_or_404(Event.objects.prefetch_related("sessions"), uuid=uuid)
         sessions = list(event.sessions.all())
-        files: list[File] = []
-        files_by_session_id: dict[int, list[File]] = {session.pk: [] for session in sessions}
-
-        if sessions:
-            session_content_type = ContentType.objects.get_for_model(Session)
-            files = list(
-                File.objects.filter(
-                    content_type=session_content_type,
-                    object_id__in=[session.pk for session in sessions],
-                ).prefetch_related("allowed_groups")
-            )
-
-        for file_obj in files:
-            if not file_obj.is_accessible_by_user(request.user):
-                continue
-
-            _set_display_metadata(file_obj)
-            files_by_session_id.setdefault(file_obj.object_id, []).append(file_obj)
+        files_by_session_id = get_session_files(sessions)
 
         session_file_groups: list[dict[str, object]] = []
+
         for session in sessions:
-            session_files = files_by_session_id.get(session.pk, [])
+            session_files: list[File] = []
+
+            for file_obj in files_by_session_id.get(session.pk, []):
+                file_obj.content_object = session
+                if file_obj.is_accessible_by_user(request.user):
+                    session_files.append(file_obj)
+
             if not session_files:
                 continue
+
+            for file_obj in session_files:
+                _set_display_metadata(file_obj)
 
             session_files.sort(key=lambda item: (item.display_name.lower(), item.updated_at))
             session_file_groups.append({"session": session, "files": session_files})

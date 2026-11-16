@@ -1,11 +1,13 @@
 """Registration views."""
 
 from typing import Any
+from uuid import UUID
 
 from django.core import signing
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.text import slugify
 from django.views import View
 from ical.calendar import Calendar
 from ical.calendar_stream import IcsCalendarStream
@@ -31,7 +33,7 @@ class RegistrationCreateView(WebView):
     page_title = "Registration — RevEngAI"
     contents_startswith = "registration."
 
-    def get_event(self, uuid: Any) -> Event:
+    def get_event(self, uuid: UUID) -> Event:
         """Fetch the event, raising 404 only when it does not exist.
 
         :param uuid: The event UUID.
@@ -51,7 +53,7 @@ class RegistrationCreateView(WebView):
         context["event"] = event
         return render(request, "registration/closed.html", context, status=410)
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Display the registration form, or the closed page if not open."""
         event = self.get_event(uuid)
         if not event.is_registration_open or event.is_external:
@@ -59,7 +61,7 @@ class RegistrationCreateView(WebView):
         form = RegistrationForm(event=event)
         return self.render(request, {"form": form, "event": event})
 
-    def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def post(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Process the registration form submission, or return 410 if not open."""
         event = self.get_event(uuid)
         if not event.is_registration_open or event.is_external:
@@ -91,7 +93,7 @@ class RegistrationSuccessView(WebView):
     page_title = "Registration Sent — RevEngAI"
     contents_startswith = "registration."
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         registration = get_object_or_404(Registration.objects.select_related("event"), uuid=uuid)
         return self.render(request, {"registration": registration})
 
@@ -104,7 +106,7 @@ class ResendConfirmationView(WebView):
     link.  It encodes the registration UUID and expires after one hour.
     """
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         event_uuid = uuid
         token = request.GET.get("t", "")
         try:
@@ -126,7 +128,7 @@ class RegistrationManageView(WebView):
     page_title = "Manage Registration — RevEngAI"
     contents_startswith = "registration."
 
-    def _get_registration(self, uuid: Any) -> Registration:
+    def _get_registration(self, uuid: UUID) -> Registration:
         """Fetch a registration with its event and sessions prefetched.
 
         :param uuid: The registration UUID.
@@ -135,7 +137,23 @@ class RegistrationManageView(WebView):
         """
         return get_object_or_404(Registration.objects.select_related("event").prefetch_related("sessions"), uuid=uuid)
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def _manage_context(self, registration: Registration, form: RegistrationForm, **extra: Any) -> dict[str, Any]:
+        """Build the shared manage-page context.
+
+        :param registration: The registration being managed.
+        :param form: The bound or unbound management form.
+        :param extra: Additional context values.
+        :returns: Template context for the manage page.
+        """
+        return {
+            "registration": registration,
+            "form": form,
+            "event_access_token": registration.get_event_access_token(),
+            **extra,
+        }
+
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
+        """Display the management form for a registration."""
         registration = self._get_registration(uuid)
 
         if not registration.is_confirmed:
@@ -143,16 +161,10 @@ class RegistrationManageView(WebView):
             registration.save(update_fields=["is_confirmed"])
 
         form = RegistrationForm(instance=registration)
-        return self.render(
-            request,
-            {
-                "registration": registration,
-                "form": form,
-                "event_access_token": registration.get_event_access_token(),
-            },
-        )
+        return self.render(request, self._manage_context(registration, form))
 
-    def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def post(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
+        """Update a registration from the management form."""
         registration = self._get_registration(uuid)
         form = RegistrationForm(request.POST, instance=registration)
 
@@ -160,21 +172,13 @@ class RegistrationManageView(WebView):
         if updated:
             form.save()
 
-        return self.render(
-            request,
-            {
-                "registration": registration,
-                "form": form,
-                "updated": updated,
-                "event_access_token": registration.get_event_access_token(),
-            },
-        )
+        return self.render(request, self._manage_context(registration, form, updated=updated))
 
 
 class RegistrationDeleteView(WebView):
     """View for deleting a registration."""
 
-    def post(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def post(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         registration = get_object_or_404(Registration, uuid=uuid)
         registration.delete()
         return redirect("registration_deleted")
@@ -195,7 +199,7 @@ class RegistrationDeletedView(WebView):
 class RegistrationCalendarView(View):
     """Download an iCal (.ics) file for a registration's event sessions."""
 
-    def get(self, request: HttpRequest, uuid: Any) -> HttpResponse:
+    def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Generate and return an .ics file with the registrant's sessions.
 
         :param request: The HTTP request.
@@ -222,7 +226,7 @@ class RegistrationCalendarView(View):
             calendar.events.append(ics_event)
 
         ics_content = IcsCalendarStream.calendar_to_ics(calendar)
-        filename = f"{event.title.lower().replace(' ', '-')}.ics"
+        filename = f"{(slugify(event.title)[:100].strip('-') or 'event')}.ics"
 
         response = HttpResponse(ics_content, content_type="text/calendar")
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
