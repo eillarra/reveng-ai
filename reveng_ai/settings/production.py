@@ -141,12 +141,41 @@ WHITENOISE_IMMUTABLE_FILE_TEST = immutable_file_test
 
 
 # https://docs.djangoproject.com/en/dev/topics/logging/
+# Django 5.1+ attaches mail_admins to the `django` logger. Point it at the
+# console instead: Django no longer mails error logs, and Sentry keeps
+# capturing the exceptions (and logs, when enable_logs is on).
 
 LOGGING = {
     "version": 1,
-    "disable_existing_loggers": True,
-    "handlers": {"null": {"class": "logging.NullHandler"}},
+    # Must stay False. True disables pre-existing loggers, so their records
+    # never reach Sentry's logging integration or any handler.
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {name} {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "level": "ERROR",  # only ERROR records reach stderr
+            "formatter": "verbose",
+        },
+        "null": {
+            "class": "logging.NullHandler",
+        },
+    },
     "loggers": {
-        "django.security.DisallowedHost": {"handlers": ["null"], "propagate": False},
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        # Bots with foreign Host headers: 400, no mail, no console noise.
+        "django.security.DisallowedHost": {
+            "handlers": ["null"],
+            "propagate": False,
+        },
     },
 }
