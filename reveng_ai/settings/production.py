@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 import sentry_sdk
 from django.core.exceptions import DisallowedHost, ImproperlyConfigured
@@ -85,10 +86,41 @@ sentry_sdk.init(  # pyright: ignore[reportUnusedCallResult]
 
 # https://docs.djangoproject.com/en/dev/topics/cache/
 
+# ``REDIS_URL`` is database-less; each consumer selects its own logical DB,
+# so one shared Valkey instance can host several apps. The defaults are the
+# standalone pair; a shared deployment must set its allocated DBs.
+_REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
+_REDIS_PARTS = urlsplit(_REDIS_URL)
+if _REDIS_PARTS.scheme not in {"redis", "rediss"} or not _REDIS_PARTS.netloc:
+    raise ImproperlyConfigured("REDIS_URL must be a redis:// or rediss:// URL.")
+if _REDIS_PARTS.path not in ("", "/"):
+    raise ImproperlyConfigured("REDIS_URL must not include a database path.")
+
+
+def _redis_db(env_var: str, default: str) -> int:
+    """Returns the non-negative logical DB number from ``env_var``."""
+    value = os.environ.get(env_var, default)
+    if not value.isdigit():
+        raise ImproperlyConfigured(f"{env_var} must be a non-negative integer (got {value!r}).")
+    return int(value)
+
+
+_REDIS_CACHE_DB = _redis_db("REDIS_CACHE_DB", "0")
+_REDIS_HUEY_DB = _redis_db("REDIS_HUEY_DB", "1")
+if _REDIS_CACHE_DB == _REDIS_HUEY_DB:
+    raise ImproperlyConfigured("REDIS_CACHE_DB and REDIS_HUEY_DB must differ.")
+
+
+def _redis_url(db: int) -> str:
+    """Returns the Redis URL pointing at the given logical DB."""
+    return urlunsplit(_REDIS_PARTS._replace(path=f"/{db}"))
+
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": os.environ.get("REDIS_URL"),
+        "LOCATION": _redis_url(_REDIS_CACHE_DB),
+        "KEY_PREFIX": "reveng_ai",
     },
     "staticfiles": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
@@ -124,7 +156,7 @@ HUEY = {
     "immediate": False,
     "name": "reveng-ai",
     "connection": {
-        "url": f"{os.environ.get('REDIS_URL', 'redis://localhost:6379')}/1",
+        "url": _redis_url(_REDIS_HUEY_DB),
     },
 }
 

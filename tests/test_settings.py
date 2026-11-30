@@ -1,8 +1,13 @@
 """Guards for settings whose value depends on how they are merged across environments."""
 
+import importlib
+import sys
+from types import ModuleType
 from typing import Any
 
 import pytest
+import sentry_sdk
+from django.core.exceptions import ImproperlyConfigured
 from django.template import EngineHandler
 
 
@@ -23,3 +28,94 @@ def test_templates_engine_debug_follows_settings(debug: bool, expected: bool, se
     settings.TEMPLATES = [{**settings.TEMPLATES[0], "DIRS": []}]
 
     assert EngineHandler(settings.TEMPLATES)["django"].engine.debug == expected
+
+
+def _import_production(monkeypatch: pytest.MonkeyPatch, **env: str | None) -> ModuleType:
+    """Imports production settings with a clean environment and no Sentry client.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    :param env: environment overrides; None removes the variable.
+    :returns: The freshly imported production settings module.
+    """
+    monkeypatch.setattr(sentry_sdk, "init", lambda **_: None)
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "test")
+    monkeypatch.setenv("REDIS_URL", "redis://redis.example:6379")
+    monkeypatch.delenv("REDIS_CACHE_DB", raising=False)
+    monkeypatch.delenv("REDIS_HUEY_DB", raising=False)
+    monkeypatch.delenv("SENTRY_DJANGO_DSN", raising=False)
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
+    for key, value in env.items():
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+
+    module_name = "reveng_ai.settings.production"
+    sys.modules.pop(module_name, None)
+    try:
+        return importlib.import_module(module_name)
+    finally:
+        sys.modules.pop(module_name, None)
+
+
+@pytest.mark.parametrize(
+    ("env", "expected_cache", "expected_huey"),
+    [
+        ({}, "redis://redis.example:6379/0", "redis://redis.example:6379/1"),
+        (
+            {"REDIS_CACHE_DB": "6", "REDIS_HUEY_DB": "7"},
+            "redis://redis.example:6379/6",
+            "redis://redis.example:6379/7",
+        ),
+        (
+            {"REDIS_URL": "redis://redis.example:6379/"},
+            "redis://redis.example:6379/0",
+            "redis://redis.example:6379/1",
+        ),
+        ({"REDIS_URL": None}, "redis://localhost:6379/0", "redis://localhost:6379/1"),
+    ],
+)
+def test_redis_databases_are_configurable(
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str | None],
+    expected_cache: str,
+    expected_huey: str,
+) -> None:
+    """The cache and huey logical DBs come from env vars, with stable defaults.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    :param env: environment overrides for the import.
+    :param expected_cache: expected cache URL.
+    :param expected_huey: expected huey URL.
+    """
+    production = _import_production(monkeypatch, **env)
+
+    assert production.CACHES["default"]["LOCATION"] == expected_cache
+    assert production.CACHES["default"]["KEY_PREFIX"] == "reveng_ai"
+    assert production.HUEY["connection"]["url"] == expected_huey
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"REDIS_CACHE_DB": "abc"}, "must be a non-negative integer"),
+        ({"REDIS_HUEY_DB": "-1"}, "must be a non-negative integer"),
+        ({"REDIS_CACHE_DB": "7", "REDIS_HUEY_DB": "7"}, "must differ"),
+        ({"REDIS_URL": "redis://redis.example:6379/5"}, "must not include a database path"),
+        ({"REDIS_URL": "http://redis.example:6379"}, "must be a redis:// or rediss:// URL"),
+        ({"REDIS_URL": ""}, "must be a redis:// or rediss:// URL"),
+    ],
+)
+def test_redis_settings_reject_invalid_config(
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str | None],
+    message: str,
+) -> None:
+    """Invalid shared-Valkey settings fail at import instead of at first use.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    :param env: environment overrides for the import.
+    :param message: expected error message fragment.
+    """
+    with pytest.raises(ImproperlyConfigured, match=message):
+        _import_production(monkeypatch, **env)
