@@ -145,10 +145,8 @@ class PrivateFolderView(LoginRequiredMixin, WebView):
         for file_obj in folder.rel_files.all():
             file_obj.content_object = folder
             if file_obj.is_accessible_by_user(request.user):
+                _set_display_metadata(file_obj)
                 files.append(file_obj)
-
-        for file_obj in files:
-            _set_display_metadata(file_obj)
 
         files.sort(key=lambda item: (item.display_name.lower(), item.updated_at))
 
@@ -208,13 +206,11 @@ class PrivateEventFilesView(LoginRequiredMixin, WebView):
             for file_obj in files_by_session_id.get(session.pk, []):
                 file_obj.content_object = session
                 if file_obj.is_accessible_by_user(request.user):
+                    _set_display_metadata(file_obj)
                     session_files.append(file_obj)
 
             if not session_files:
                 continue
-
-            for file_obj in session_files:
-                _set_display_metadata(file_obj)
 
             session_files.sort(key=lambda item: (item.display_name.lower(), item.updated_at))
             session_file_groups.append({"session": session, "files": session_files})

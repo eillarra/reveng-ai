@@ -64,10 +64,7 @@ def _auto_fit_columns(ws: Worksheet) -> None:
     :param ws: The openpyxl worksheet.
     """
     for col_idx, column_cells in enumerate(ws.columns, start=1):
-        max_length = 0
-        for cell in column_cells:
-            value = str(cell.value) if cell.value is not None else ""
-            max_length = max(max_length, len(value))
+        max_length = max((len(str(cell.value)) for cell in column_cells if cell.value is not None), default=0)
         adjusted_width = min(max_length + 3, 60)
         ws.column_dimensions[get_column_letter(col_idx)].width = adjusted_width
 

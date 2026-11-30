@@ -3,7 +3,7 @@
 from functools import cached_property
 from typing import Any
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, Group
 from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
 
@@ -48,11 +48,14 @@ class User(AbstractUser):
 
 
 @receiver(m2m_changed, sender=User.groups.through)
-def _invalidate_group_ids(sender: type, instance: User, action: str, reverse: bool, **kwargs: object) -> None:
+def _invalidate_group_caches(
+    sender: type, instance: User | Group, action: str, reverse: bool, **kwargs: object
+) -> None:
     """Drop cached group data when membership changes through this instance.
 
-    Reverse-manager changes and group renames are not observed; caches are
-    intended for per-request user instances.
+    Reverse-manager changes arrive with the Group as ``instance``; the affected
+    user instances are not reachable from the handler. Group renames do not emit
+    ``m2m_changed`` either. Caches are intended for per-request user instances.
     """
     if not reverse and action in {"post_add", "post_remove", "post_clear"}:
         instance.__dict__.pop("group_ids", None)
