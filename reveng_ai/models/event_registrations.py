@@ -1,13 +1,17 @@
 """Registration model for event sign-ups."""
 
-from typing import Literal
+from functools import cached_property
+from typing import Any, Literal
 
 from django.core import signing
 from django.db import models
+from django.db.models.signals import m2m_changed
+from django.dispatch import receiver
 from django.urls import reverse
 from pydantic import BaseModel as PydanticModel
 
 from .base import BaseModel
+from .events import Session
 
 
 Diet = Literal["normal", "vegetarian", "vegan"]
@@ -118,6 +122,23 @@ class Registration(BaseModel):
         """
         return not self.has_spot
 
+    @cached_property
+    def session_ids(self) -> set[int]:
+        """Primary keys of the sessions this registration opted into.
+
+        Cached per instance so per-file access checks do not query repeatedly.
+        The cache is cleared when sessions change through this instance or the
+        instance is refreshed from the database.
+
+        :returns: Set of session primary keys.
+        """
+        return set(self.sessions.values_list("pk", flat=True))
+
+    def refresh_from_db(self, *args: Any, **kwargs: Any) -> None:
+        """Refresh the instance and drop cached session membership."""
+        super().refresh_from_db(*args, **kwargs)
+        self.__dict__.pop("session_ids", None)
+
     @property
     def dietary_requirements(self) -> DietaryRequirements:
         """Parse and return dietary requirements.
@@ -125,3 +146,18 @@ class Registration(BaseModel):
         :returns: Validated DietaryRequirements instance.
         """
         return DietaryRequirements.model_validate(self.dietary)
+
+
+@receiver(m2m_changed, sender=Registration.sessions.through)
+def _invalidate_session_ids(
+    sender: type, instance: Registration | Session, action: str, reverse: bool, **kwargs: object
+) -> None:
+    """Drop cached session membership when it changes through this instance.
+
+    Reverse-manager changes arrive with the Session as ``instance`` and cannot
+    invalidate the affected registrations from here. Caches are intended for
+    per-request instances; a stale cache on a long-lived instance would keep
+    granting access to a session the registration no longer includes.
+    """
+    if not reverse and action in {"post_add", "post_remove", "post_clear"}:
+        instance.__dict__.pop("session_ids", None)

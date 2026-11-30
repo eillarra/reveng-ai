@@ -99,6 +99,16 @@ class TestPrivateArea:
 
         assert response.status_code == 403
 
+    def test_private_folder_without_groups_is_denied(self, client):
+        """A private folder with no groups is accessible to nobody."""
+        folder = FolderFactory.create(name="Ungrouped Folder")
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": folder.uuid}))
+
+        assert response.status_code == 403
+
     def test_private_folder_view_shows_accessible_files_and_subfolders(self, client):
         """Private folder route should filter child folders and files by access."""
         folder_group = Group.objects.create(name="Folder Group")

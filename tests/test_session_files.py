@@ -3,9 +3,9 @@
 import pytest
 from django.contrib.contenttypes.models import ContentType
 
-from reveng_ai.models import File
+from reveng_ai.models import File, Registration, Session
 from reveng_ai.services.session_files import get_file_display_name, get_session_files
-from tests import EventFactory, SessionFactory
+from tests import EventFactory, RegistrationFactory, SessionFactory
 
 
 def _file(session, *, name: str, label: str = "", position: int = 0) -> File:
@@ -61,3 +61,63 @@ class TestGetFileDisplayName:
         file_obj = File(file="1/1/paper.pdf", label="")
 
         assert get_file_display_name(file_obj) == "paper.pdf"
+
+
+@pytest.mark.django_db
+class TestRegistrationFileAccess:
+    """Tests for registration-token file access via cached session membership."""
+
+    def _setup(self) -> tuple[Registration, Session, File]:
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        registration.sessions.add(session)
+        file_obj = _file(session, name="1/1/briefing.pdf")
+        file_obj.content_object = session
+        return registration, session, file_obj
+
+    def test_session_membership_is_cached_across_files(self, django_assert_num_queries):
+        registration, session, file_a = self._setup()
+        file_b = _file(session, name="1/1/agenda.pdf")
+        file_b.content_object = session
+
+        with django_assert_num_queries(1):
+            assert file_a.is_accessible_by_registration(registration) is True
+            assert file_b.is_accessible_by_registration(registration) is True
+
+    def test_session_membership_cache_invalidated_on_add(self):
+        registration, _session, _file_obj = self._setup()
+        other_session = SessionFactory.create(event=registration.event)
+        other_file = _file(other_session, name="1/1/other.pdf")
+        other_file.content_object = other_session
+
+        assert other_file.is_accessible_by_registration(registration) is False
+
+        registration.sessions.add(other_session)
+
+        assert other_file.is_accessible_by_registration(registration) is True
+
+    def test_session_membership_cache_invalidated_on_remove(self):
+        registration, session, _file_obj = self._setup()
+        assert registration.session_ids == {session.pk}
+
+        registration.sessions.remove(session)
+
+        assert registration.session_ids == set()
+
+    def test_session_membership_cache_invalidated_on_clear(self):
+        registration, _session, _file_obj = self._setup()
+        assert registration.session_ids
+
+        registration.sessions.clear()
+
+        assert registration.session_ids == set()
+
+    def test_session_membership_cache_invalidated_on_refresh(self):
+        registration, _session, _file_obj = self._setup()
+        assert registration.session_ids
+
+        Registration.sessions.through.objects.filter(registration=registration).delete()
+        registration.refresh_from_db()
+
+        assert registration.session_ids == set()

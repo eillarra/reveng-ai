@@ -6,6 +6,7 @@ import base64
 import logging
 import os
 import secrets
+from typing import TYPE_CHECKING
 
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
@@ -21,6 +22,10 @@ from reveng_ai.services.s3 import delete_s3_object
 
 
 logger = logging.getLogger(__name__)
+
+
+if TYPE_CHECKING:
+    from reveng_ai.models.event_registrations import Registration
 
 
 EVENT_TRUSTED_GROUP_NAMES = {"project support group"}
@@ -138,7 +143,7 @@ class File(BaseModel):
 
         return is_session_participant or is_event_trusted_group_member
 
-    def is_accessible_by_registration(self, registration: object) -> bool:
+    def is_accessible_by_registration(self, registration: Registration | None) -> bool:
         """Check whether a registration token grants access to this file.
 
         This is used for participant access without requiring a Django user
@@ -165,7 +170,7 @@ class File(BaseModel):
         if not is_session_file:
             return False
 
-        return bool(registration.sessions.filter(pk=parent_object.pk).exists())
+        return parent_object.pk in registration.session_ids
 
 
 class FilesMixin(models.Model):
