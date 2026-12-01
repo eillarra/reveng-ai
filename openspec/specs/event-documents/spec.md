@@ -50,7 +50,7 @@ Staff SHALL be able to email every confirmed, spot-holding participant of an eve
 #### Scenario: Only confirmed spot holders
 
 - **WHEN** staff notify an event with one confirmed spot holder, one unconfirmed and one waitlisted registrant
-- **THEN** exactly one email is sent
+- **THEN** exactly one email is queued
 
 ### Requirement: Event folders in the private area
 

@@ -1,11 +1,11 @@
-# Baseline — 2026-10-30
+# Baseline — 2026-10-30 (refreshed 2026-12-01)
 
-Sources: bjorn-reveng-ai@b7e76cc (working tree holds only the new `openspec/` files)
+Sources: branch `fix/file-events-hardening` (`main`@6f8f35c + `fix/sentry-sdk-3`@66ea899)
 
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 37 open findings: 16 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: B23's dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); both findings re-checked against the current code and evidence line numbers refreshed.
+- 33 open findings: 12 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: B23's dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9) and B31 (b45d3f9) are fixed on this branch.
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -14,7 +14,7 @@ Sources: bjorn-reveng-ai@b7e76cc (working tree holds only the new `openspec/` fi
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B3 (filter videos), B4 (shorten public max-age, keep `/files/` out page cache), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B6, B13, B5 + B11, B9, B14, B28.
+- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B3 (filter videos), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14, B28.
 
 ## Map
 
@@ -33,18 +33,18 @@ Sources: bjorn-reveng-ai@b7e76cc (working tree holds only the new `openspec/` fi
 
 ## Capabilities
 
-| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                                                                        |
-| ------------------ | ---- | ------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| events             | 8    | partial      | tested | B7 (bug), B8 (bug), B15 (gap), B24 (gap), B27 (bug), B28 (bug), B31 (bug), B35 (bug), B37 (bug)                                                                 |
-| event-registration | 13   | partial      | tested | B5 (bug), B7 (bug), B9 (bug), B10 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B28 (bug), B30 (gap), B35 (bug) |
-| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B6 (bug), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                                                   |
-| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B4 (bug), B23 (dead), B26 (gap), B34 (gap)                                                                                             |
-| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                                                                       |
-| blog               | 4    | partial      | thin   | B3 (bug), B17 (drift), B23 (dead)                                                                                                                               |
-| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                                                          |
-| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                                                       |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap), B36 (bug), B37 (bug)                                                                                                                    |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                                                  |
+| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                                                                         |
+| ------------------ | ---- | ------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| events             | 8    | partial      | tested | B8 (bug), B15 (gap), B24 (gap), B27 (bug), B28 (bug), B35 (bug), B37 (bug)                                                                                       |
+| event-registration | 13   | partial      | tested | B5 (bug), B9 (bug), B10 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B27 (bug), B28 (bug), B30 (gap), B35 (bug) |
+| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                                                              |
+| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B4 (bug), B23 (dead), B26 (gap), B34 (gap)                                                                                              |
+| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                                                                        |
+| blog               | 4    | partial      | thin   | B3 (bug), B17 (drift), B23 (dead)                                                                                                                                |
+| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                                                           |
+| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                                                        |
+| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap), B36 (bug), B37 (bug)                                                                                                                     |
+| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                                                   |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -86,12 +86,11 @@ The post page ignores staff-set metadata on its linked content.
 
 ### B4 · bug · file-access · open
 
-Public files are sent with a 1-year public cache lifetime, so after staff make a file private, browsers and proxies keep serving the cached copy for up to a year. The site's own page cache adds the same problem server-side: Django's cache middleware takes its timeout from `max-age` and stores the whole response in Redis, so file bodies are kept for a year and later requests are answered from cache without re-running the access check.
+Public files are still sent with a 1-year cache lifetime, so after staff make a file private, browsers keep serving the cached copy for up to a year. The site page cache no longer stores file bodies: S3 responses are streamed and public files are marked `private`, so the middleware skips them.
 
-- Browser / CDN copy survives a public→private flip.
-- Whole files are pickled into the Redis page cache for 31,536,000 s; Redis also fills with file payloads.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/views/files.py:155-160, bjorn-reveng-ai:reveng_ai/settings/production.py:88-100
-  Settle: reproduced with a locmem page cache — a public `/files/` response is stored under the page-cache keys with a 365-day TTL. Keep `/files/` out of the page cache and shorten the public max-age (or version file URLs) so a public→private flip takes effect.
+- Browser copy survives a public→private flip.
+  Evidence: bjorn-reveng-ai:reveng_ai/site/views/files.py:156-160, bjorn-reveng-ai:reveng_ai/site/views/files.py:131-142
+  Settle: shorten the public max-age (or version file URLs) so a public→private flip takes effect.
 
 ### B34 · gap · file-access, event-documents · open
 
@@ -116,18 +115,18 @@ Settle: Confirm `UGENT_TENANT_ID` is set to the UGent tenant in production; if i
 Emails are sent synchronously in the request, with no failure handling, and nothing validates the rendered result before it is used.
 
 - Registration: the registration is saved, then the confirmation email is sent. An SMTP error returns 500 even though the registration exists. A retry hits the duplicate-email error.
-- Documents notification: one failure aborts the loop part-way. Some participants are emailed, nobody records which, and staff get a 500.
+- Documents notification: now queued as a single Huey batch; per-recipient failures are isolated and logged (9b66709).
 - A registrant name containing a line break makes the mail library raise `ValueError` before sending, so the request 500s after the registration was saved (confirmed).
 - Admin validation accepts a template body that is not valid Django syntax (`{% if %}`); rendering raises `TemplateSyntaxError`, so the next registration 500s (confirmed).
   Evidence: bjorn-reveng-ai:reveng_ai/site/views/registration.py:72-85, bjorn-reveng-ai:reveng_ai/site/admin/events.py:303-310, bjorn-reveng-ai:reveng_ai/services/email.py:24-30, bjorn-reveng-ai:reveng_ai/models/emails.py:39-49, bjorn-reveng-ai:reveng_ai/models/emails.py:61
   Settle: Simulate an SMTP failure, then submit a name with a newline and save a broken template. Queue the emails through huey, validate the templates on save, and isolate per-recipient failures.
 
-### B6 · bug · event-documents · open
+### B6 · bug · event-documents · fixed
 
-The "documents available" email needs the `registration.documents_available` template, but the data migration only seeds `registration.confirmation` and `registration.expired`. Only the test fixtures create it. Without a hand-made template, both notify actions raise `DoesNotExist` (500).
+The "documents available" email needs the `registration.documents_available` template; the original data migration seeded only `registration.confirmation` and `registration.expired`. Migration 0010 now seeds it idempotently, so both notify actions work on a fresh database.
 
-Evidence: bjorn-reveng-ai:reveng_ai/migrations/0003_email_templates.py:45-57, bjorn-reveng-ai:reveng_ai/services/email.py:83, bjorn-reveng-ai:reveng_ai/site/admin/events.py:307, bjorn-reveng-ai:tests/conftest.py:24-29
-Settle: Check the production email templates table for that code. Sentry reports no unresolved issues in the last 90 days, so there is no production evidence either way. If it is missing, add a data migration that seeds it.
+Evidence: bjorn-reveng-ai:reveng_ai/migrations/0010_seed_documents_available_template.py:20-46, bjorn-reveng-ai:reveng_ai/services/email.py:84-105
+Settle: fixed — reverse removes only the exact seeded row, leaving hand-edited templates intact.
 
 ### B13 · gap · event-registration · open
 
@@ -183,16 +182,16 @@ The admin's event tabs, dashboard KPIs and dashboard table filter on the start d
 Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:271-281, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:25, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:30-32, bjorn-reveng-ai:reveng_ai/site/views/events.py:50-52
 Settle: Open the admin with an event that started yesterday and ends tomorrow; it appears only under "Past". Filter the tabs, KPIs and table on `end_date`, as the public site does.
 
-### B7 · bug · events, event-registration · open
+### B7 · bug · events, event-registration · fixed
 
-Session times and registration timestamps are formatted with `strftime` on stored UTC datetimes. The site timezone is Europe/Brussels, so these show 1–2 h off. The templates and the Markdown versions use `|date` and are correct.
+Session times and registration timestamps were formatted with `strftime` on stored UTC datetimes. The site timezone is Europe/Brussels, so these showed 1–2 h off. They are now rendered through `timezone.localtime`; the templates and Markdown versions already used `|date` and were correct.
 
 - Optional-session checkbox labels on the registration and manage forms.
 - Sessions report sheet names (start–end time).
 - "Registered at" column in the registrations report.
-- Session headings in the event admin: Unfold's inline title calls `get_inline_title`, which shows the UTC time.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/forms.py:129-137, bjorn-reveng-ai:reveng_ai/services/reports/events.py:52, bjorn-reveng-ai:reveng_ai/services/reports/events.py:139, bjorn-reveng-ai:reveng_ai/models/events.py:423-424
-  Settle: Create a 10:00 Brussels session and compare the checkbox label, the event admin's session heading and the report sheet name with the programme. The admin heading rendered "07:00" for a 09:00 Brussels session; the Excel sheet names reproduce the same UTC offset. Format these with `|date` or `timezone.localtime` instead of `strftime` on the stored UTC value.
+- Session headings in the event admin: Unfold's inline title calls `get_inline_title`, which showed the UTC time.
+  Evidence: bjorn-reveng-ai:reveng_ai/site/forms.py:124-133, bjorn-reveng-ai:reveng_ai/services/reports/events.py:54, bjorn-reveng-ai:reveng_ai/services/reports/events.py:141-142, bjorn-reveng-ai:reveng_ai/models/events.py:462
+  Settle: fixed — winter and summer cases are covered for the checkbox label, the admin heading and the report sheet names; the "Registered at" column has a local-time test.
 
 ### B8 · bug · events · open
 
@@ -209,12 +208,12 @@ The project installs `django.contrib.sites` and defaults `SITE_ID` to 1, but not
   Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:24, bjorn-reveng-ai:reveng_ai/settings/base.py:33, bjorn-reveng-ai:reveng_ai/settings/base.py:161, bjorn-reveng-ai:reveng_ai/settings/production.py:25-27, bjorn-reveng-ai:reveng_ai/urls.py:13, bjorn-reveng-ai:reveng_ai/site/urls.py:62-67, bjorn-reveng-ai:predeploy.sh:4
   Settle: proven in the test client — `/llms.txt` starts `# example.com` and `/sitemap-pages.xml` contains `<loc>http://example.com/</loc>` even though the request host is `testserver`. Request both in production; if the host is `example.com`, seed the `django_site` row (`domain` and `name`) in a data migration or deploy step. `FOR_AGENTS_SITE_TITLE` only fixes the llms header, not the sitemap.
 
-### B31 · bug · events · open
+### B31 · bug · events · fixed
 
-Every event page has the same browser title, "Event — RevEngAI": the view's `get_page_title` never uses the event, unlike the blog detail page which titles itself with the post. Search results and browser tabs therefore cannot tell events apart.
+Every event detail page used to share the same browser title, "Event — RevEngAI": the view set a static `page_title` instead of using the event, unlike the blog detail page which titles itself with the post. The detail view now sets `self.event` and overrides `get_page_title()` to return `f"{event.title} — RevEngAI"`.
 
-Evidence: bjorn-reveng-ai:reveng_ai/site/views/events.py:182-183
-Settle: proven — open two events and compare `<title>`; both read `Event — RevEngAI`. Title the page with the event, e.g. `f"{event.title} — RevEngAI"`.
+Evidence: bjorn-reveng-ai:reveng_ai/site/views/events.py:176-182
+Settle: fixed — `test_event_detail_page` asserts the event title appears in `<title>` and `test_event_detail_escapes_title` covers HTML escaping.
 
 ### B15 · gap · events · open
 
@@ -296,7 +295,7 @@ Fee configuration is only partly honoured. Early-bird deadline and prices can be
 ### B16 · gap · event-documents · open
 
 Participant event links in the documents email expire after 7 days. An expired link is silently ignored: the event page just shows no private files, with no hint to open the manage page for a fresh link.
-Evidence: bjorn-reveng-ai:reveng_ai/site/views/events.py:110-118, bjorn-reveng-ai:reveng_ai/services/email.py:78-81
+Evidence: bjorn-reveng-ai:reveng_ai/site/views/events.py:109-117, bjorn-reveng-ai:reveng_ai/services/email.py:110-122
 Settle: Open a link older than 7 days. Show a "this link has expired, open your manage page" message instead of an empty programme.
 
 ### B19 · gap · publications · open
@@ -336,7 +335,7 @@ Settle: Read a real confirmation email's subject. If the prefix was intended, pr
 
 `File.file_type` (default / image / cover / document / PDF) is stored but exposed nowhere — no file inline or admin shows it — and nothing reads it. Post cover images described in the model docstring are not rendered.
 
-Evidence: bjorn-reveng-ai:reveng_ai/models/rel/files.py:47-54, bjorn-reveng-ai:reveng_ai/models/rel/files.py:73, bjorn-reveng-ai:reveng_ai/site/admin/inlines.py:14, bjorn-reveng-ai:reveng_ai/models/contents.py:45-51
+Evidence: bjorn-reveng-ai:reveng_ai/models/rel/files.py:52-59, bjorn-reveng-ai:reveng_ai/models/rel/files.py:78, bjorn-reveng-ai:reveng_ai/site/admin/inlines.py:14, bjorn-reveng-ai:reveng_ai/models/contents.py:45-51
 Settle: Wire up `file_type` if cover images are wanted, otherwise drop the field.
 
 ## Retired ids
