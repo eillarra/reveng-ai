@@ -205,8 +205,8 @@ The project installs `django.contrib.sites` and defaults `SITE_ID` to 1, but not
 
 - `SITE_URL` is set in base and production; the migration uses it as the domain.
 - A later domain change needs a follow-up migration or deploy-time sync.
-  Evidence: bjorn-reveng-ai:reveng_ai/migrations/0011_seed_site.py:14-34, bjorn-reveng-ai:reveng_ai/settings/base.py:162, bjorn-reveng-ai:reveng_ai/settings/production.py:28, bjorn-reveng-ai:tests/conftest.py:11-19
-  Settle: fixed — `seeded_site` applies the migration in tests; the sitemap endpoint asserts `SITE_URL` and the llms heading is `# RevEngAI`.
+  Evidence: bjorn-reveng-ai:reveng_ai/migrations/0011_seed_site.py:14-34, bjorn-reveng-ai:reveng_ai/settings/base.py:162, bjorn-reveng-ai:reveng_ai/settings/production.py:28, bjorn-reveng-ai:tests/conftest.py:12-21
+  Settle: fixed — `seeded_site` applies the migration in tests; the sitemap endpoint asserts the host derived from `SITE_URL`; scheme-less values are normalised and an empty host raises `ImproperlyConfigured`.
 
 ### B31 · bug · events · fixed
 

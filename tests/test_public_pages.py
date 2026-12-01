@@ -1,5 +1,7 @@
 """Tests for public blog, publication, schema, and sitemap behavior."""
 
+from urllib.parse import urlparse
+
 import pytest
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -234,4 +236,8 @@ class TestSitemapBehavior:
         assert index_response.status_code == 200
         assert section_response.status_code == 200
         assert b"sitemap-pages.xml" in index_response.content
-        assert f"<loc>{settings.SITE_URL}/</loc>".encode() in section_response.content
+        site_url = settings.SITE_URL.strip()
+        domain = urlparse(site_url if "://" in site_url else f"//{site_url.removeprefix('//')}").netloc
+        assert any(
+            f"<loc>{scheme}://{domain}/</loc>".encode() in section_response.content for scheme in ("http", "https")
+        )

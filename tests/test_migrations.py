@@ -6,6 +6,7 @@ import pytest
 from django.apps import apps
 from django.conf import settings
 from django.contrib.sites.models import Site
+from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
 from reveng_ai.models import EmailTemplate
@@ -54,6 +55,8 @@ class TestSiteSeed:
         [
             ("https://reveng-ai.ugent.be", 1, "reveng-ai.ugent.be"),
             ("http://localhost:8000", 2, "localhost:8000"),
+            ("reveng-ai.ugent.be", 3, "reveng-ai.ugent.be"),
+            ("localhost:8000", 4, "localhost:8000"),
         ],
     )
     def test_forward_updates_site(self, site_url, site_id, expected_domain):
@@ -73,3 +76,8 @@ class TestSiteSeed:
         site = Site.objects.get(pk=settings.SITE_ID)
         assert site.name == "RevEngAI"
         assert Site.objects.filter(pk=settings.SITE_ID).count() == 1
+
+    @pytest.mark.parametrize("site_url", ["", " ", "https://", "/only/path"])
+    def test_forward_requires_host(self, site_url):
+        with override_settings(SITE_URL=site_url), pytest.raises(ImproperlyConfigured):
+            site_migration.seed_site(apps, None)

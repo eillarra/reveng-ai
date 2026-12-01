@@ -13,8 +13,9 @@ from django.db import migrations
 
 def seed_site(apps, schema_editor):
     """Point the current Site at ``SITE_URL`` and give it the project name."""
-    parsed = urlparse(settings.SITE_URL)
-    domain = parsed.netloc or parsed.path
+    raw_url = settings.SITE_URL.strip()
+    parsed = urlparse(raw_url if "://" in raw_url else f"//{raw_url.removeprefix('//')}")
+    domain = parsed.netloc
     if not domain:
         raise ImproperlyConfigured("SITE_URL must include a host.")
 
