@@ -10,7 +10,7 @@ from django.core.exceptions import DisallowedHost, ImproperlyConfigured
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
-from sentry_sdk.types import Event, Hint
+from sentry_sdk.types import DataCollectionUserOptions, Event, Hint
 
 from reveng_ai.services.s3 import S3_CLIENT_CONFIG
 
@@ -71,6 +71,32 @@ def before_send(event: Event, hint: Hint) -> Event | None:
     return event
 
 
+# Sentry SDK 3 dropped ``send_default_pii`` and now collects more by default
+# (user info, bodies, queue payloads, frame locals). Query strings and cookies
+# carry signed tokens and session data, and Huey error events would otherwise
+# record task arguments.
+# https://docs.sentry.io/platforms/python/migration/2.x-to-3.x/#data-collection
+_SENTRY_DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "http_bodies": [],
+    "queues": False,
+    "database_query_data": False,
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    # Name-based filtering would still send locals such as the request repr.
+    "stack_frame_variables": False,
+    "http_headers": {
+        "request": {
+            # Substring terms on top of the SDK's built-in credential list.
+            "mode": "denylist",
+            "terms": ["forwarded", "-ip", "remote-", "via", "-user", "referer"],
+        },
+    },
+    "cookies": {"mode": "off"},
+    "url_query_params": {"mode": "off"},
+}
+
 sentry_sdk.init(  # pyright: ignore[reportUnusedCallResult]
     dsn=os.environ.get("SENTRY_DJANGO_DSN", None),
     release=os.environ.get("GIT_REV", None),
@@ -83,7 +109,7 @@ sentry_sdk.init(  # pyright: ignore[reportUnusedCallResult]
     ],
     before_send=before_send,
     traces_sample_rate=0.1,
-    send_default_pii=False,
+    data_collection=_SENTRY_DATA_COLLECTION,
 )
 
 

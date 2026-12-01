@@ -2,6 +2,7 @@
 
 import importlib
 import sys
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
@@ -30,14 +31,23 @@ def test_templates_engine_debug_follows_settings(debug: bool, expected: bool, se
     assert EngineHandler(settings.TEMPLATES)["django"].engine.debug == expected
 
 
-def _import_production(monkeypatch: pytest.MonkeyPatch, **env: str | None) -> ModuleType:
+def _noop_init(*_args: Any, **_kwargs: Any) -> None:
+    """Swallow ``sentry_sdk.init`` calls while importing settings."""
+
+
+def _import_production(
+    monkeypatch: pytest.MonkeyPatch,
+    init: Callable[..., None] = _noop_init,
+    **env: str | None,
+) -> ModuleType:
     """Imports production settings with a clean environment and no Sentry client.
 
     :param monkeypatch: pytest monkeypatch fixture.
+    :param init: replacement for ``sentry_sdk.init``; a no-op by default.
     :param env: environment overrides; None removes the variable.
     :returns: The freshly imported production settings module.
     """
-    monkeypatch.setattr(sentry_sdk, "init", lambda **_: None)
+    monkeypatch.setattr(sentry_sdk, "init", init)
     monkeypatch.setenv("DJANGO_SECRET_KEY", "test")
     monkeypatch.setenv("REDIS_URL", "redis://redis.example:6379")
     monkeypatch.delenv("REDIS_CACHE_DB", raising=False)
@@ -56,6 +66,38 @@ def _import_production(monkeypatch: pytest.MonkeyPatch, **env: str | None) -> Mo
         return importlib.import_module(module_name)
     finally:
         sys.modules.pop(module_name, None)
+
+
+def test_production_sentry_init_options_are_supported(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The production Sentry config must only use options SDK 3 still accepts.
+
+    The Docker build imports production settings for real, so an option removed
+    by an SDK upgrade (``enable_logs``, ``sentry_logs_level``,
+    ``send_default_pii``) breaks the image build while the mocked tests stay
+    green. ``_get_options`` is the SDK's own validator; it also resolves the
+    ``data_collection`` defaults, so the assertions cover the privacy policy:
+    unknown nested keys are ignored by the SDK and would silently fall back to
+    the permissive defaults.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    """
+    resolved: dict[str, Any] = {}
+
+    def recording_init(*args: Any, **kwargs: Any) -> None:
+        # The SDK's own validator: rejects options it no longer knows.
+        resolved.update(sentry_sdk.client._get_options(*args, **kwargs))
+
+    _import_production(monkeypatch, init=recording_init)
+    data_collection = resolved["data_collection"]
+
+    assert data_collection["user_info"] is False
+    assert data_collection["http_bodies"] == []
+    assert data_collection["queues"] is False
+    assert data_collection["database_query_data"] is False
+    assert data_collection["stack_frame_variables"] is False
+    assert data_collection["cookies"] == {"mode": "off"}
+    assert data_collection["url_query_params"] == {"mode": "off"}
+    assert data_collection["http_headers"]["request"]["mode"] == "denylist"
 
 
 @pytest.mark.parametrize(
