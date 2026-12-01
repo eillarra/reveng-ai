@@ -45,7 +45,7 @@ Private files shown through a participant link SHALL be downloadable via a per-f
 
 ### Requirement: Documents-available notification
 
-Staff SHALL be able to email every confirmed, spot-holding participant of an event that documents are available — from the event page (after a confirmation dialog stating it cannot be undone) or for several selected events from the events list. Each email contains the participant's event link (valid 7 days) and manage link. Staff see how many participants were notified, or "No confirmed participants to notify." when there are none.
+Staff SHALL be able to email every confirmed, spot-holding participant of an event that documents are available — from the event page (after a confirmation dialog stating it cannot be undone) or for several selected events from the events list. Each email contains the participant's event link (valid 7 days) and manage link. Emails are queued for background delivery; staff see how many participants were queued for notification, or "No confirmed participants to notify." when there are none.
 
 #### Scenario: Only confirmed spot holders
 

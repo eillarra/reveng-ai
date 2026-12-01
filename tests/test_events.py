@@ -894,3 +894,23 @@ class TestEventAdminActions:
 
         assert len(mail.outbox) == 1
         assert confirmed.email in mail.outbox[0].to
+
+    def test_notify_documents_available_does_not_query_per_registration(self, django_assert_num_queries):
+        event = EventFactory.create()
+        RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        RegistrationFactory.create(event=event, is_confirmed=False, has_spot=True)
+
+        request = RequestFactory().post("/")
+        model_admin = EventAdmin(Event, admin.site)
+        model_admin.message_user = lambda *args, **kwargs: None
+
+        with (
+            patch("reveng_ai.site.admin.events.send_documents_available_emails_task") as queue_emails,
+            django_assert_num_queries(2),
+        ):
+            # Event query + registrations prefetch; no query per recipient.
+            model_admin.notify_documents_available_action(request, Event.objects.filter(pk=event.pk))
+
+        queued_ids = queue_emails.call_args.args[0]
+        assert len(queued_ids) == 2

@@ -5,13 +5,29 @@ from datetime import timedelta
 
 from django.utils import timezone
 from huey import crontab
-from huey.contrib.djhuey import db_periodic_task
+from huey.contrib.djhuey import db_periodic_task, db_task
 
 from reveng_ai.models import Registration
-from reveng_ai.services.email import send_registration_expired
+from reveng_ai.services.email import send_documents_available_emails, send_registration_expired
 
 
 logger = logging.getLogger(__name__)
+
+
+@db_task()
+def send_documents_available_emails_task(registration_ids: list[int]) -> None:
+    """Huey task that emails the documents-available message to each registration.
+
+    Membership is re-checked here because a queued registration may have been
+    unconfirmed or waitlisted before the worker runs.
+
+    :param registration_ids: Primary keys of the registrations to notify.
+    """
+    registrations = Registration.objects.select_related("event").filter(
+        pk__in=registration_ids, is_confirmed=True, has_spot=True
+    )
+    sent = send_documents_available_emails(registrations)
+    logger.info("Documents-available email sent to %s of %s registrations", sent, len(registration_ids))
 
 
 @db_periodic_task(crontab(hour="*/2", minute="0"))

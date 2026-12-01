@@ -13,9 +13,9 @@ from unfold.decorators import action
 from unfold.forms import BaseDialogForm
 
 from reveng_ai.models import Event, FeeConfig, Place, Session
-from reveng_ai.services.email import send_registration_documents_available
 from reveng_ai.services.excel import ExcelReport
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
+from reveng_ai.tasks.registrations import send_documents_available_emails_task
 
 from .base import metadata_tab
 from .inlines import FileInline
@@ -254,7 +254,7 @@ class EventAdmin(ModelAdmin):
         :param report_class: The report class to instantiate.
         :returns: Excel file response, or a redirect when there is nothing to export.
         """
-        event = get_object_or_404(Event.objects.prefetch_related("sessions", "registrations"), pk=object_id)
+        event = get_object_or_404(Event, pk=object_id)
 
         if event.registrations.count() == 0:
             self.message_user(request, f'No registrations to export for "{event.title}".', messages.WARNING)
@@ -292,22 +292,23 @@ class EventAdmin(ModelAdmin):
         """
         return self._export_action(request, object_id, EventFullReport)
 
-    def _notify_documents_available(self, request: HttpRequest, queryset: QuerySet[Event]) -> int:
-        """Send documents-available emails to confirmed, spot-holding registrants.
+    def _notify_documents_available(self, queryset: QuerySet[Event]) -> int:
+        """Queue documents-available emails to confirmed, spot-holding registrants.
 
-        :param request: The HTTP request.
         :param queryset: The events whose confirmed participants should be notified.
-        :returns: Number of emails sent.
+        :returns: Number of participants queued for notification.
         """
-        total_sent = 0
+        registration_ids = [
+            registration.pk
+            for event in queryset.prefetch_related("registrations")
+            for registration in event.registrations.all()
+            if registration.is_confirmed and registration.has_spot
+        ]
 
-        for event in queryset.prefetch_related("registrations"):
-            recipients = event.registrations.filter(is_confirmed=True, has_spot=True)
-            for registration in recipients:
-                send_registration_documents_available(registration, request)
-                total_sent += 1
+        if registration_ids:
+            send_documents_available_emails_task(registration_ids)
 
-        return total_sent
+        return len(registration_ids)
 
     @action(description="Notify participants: documents available", icon="forward_to_inbox")
     def notify_documents_available_action(self, request: HttpRequest, queryset: QuerySet[Event]) -> None:
@@ -322,13 +323,15 @@ class EventAdmin(ModelAdmin):
         :param request: The HTTP request.
         :param queryset: The selected events.
         """
-        total_sent = self._notify_documents_available(request, queryset)
+        total_queued = self._notify_documents_available(queryset)
 
-        if total_sent == 0:
+        if total_queued == 0:
             self.message_user(request, "No confirmed participants to notify.", messages.WARNING)
             return
 
-        self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
+        self.message_user(
+            request, f"Documents notification queued for {total_queued} participant(s).", messages.SUCCESS
+        )
 
     @action(
         description="Documents available",
@@ -349,11 +352,13 @@ class EventAdmin(ModelAdmin):
         :param object_id: The selected event ID.
         :returns: Redirect back to the event change page.
         """
-        total_sent = self._notify_documents_available(request, Event.objects.filter(pk=object_id))
+        total_queued = self._notify_documents_available(Event.objects.filter(pk=object_id))
 
-        if total_sent == 0:
+        if total_queued == 0:
             self.message_user(request, "No confirmed participants to notify.", messages.WARNING)
         else:
-            self.message_user(request, f"Documents notification sent to {total_sent} participant(s).", messages.SUCCESS)
+            self.message_user(
+                request, f"Documents notification queued for {total_queued} participant(s).", messages.SUCCESS
+            )
 
         return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))

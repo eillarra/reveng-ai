@@ -1,5 +1,7 @@
 """Email service for RevEngAI."""
 
+import logging
+from collections.abc import Iterable
 from typing import Any
 
 from django.conf import settings
@@ -11,6 +13,9 @@ from reveng_ai.models.emails import EmailTemplate
 from reveng_ai.models.event_registrations import Registration
 
 
+logger = logging.getLogger(__name__)
+
+
 def _send_template_email(template_code: str, registration: Registration, context: dict[str, Any]) -> None:
     """Render an email template and send it to the registrant.
 
@@ -19,6 +24,16 @@ def _send_template_email(template_code: str, registration: Registration, context
     :param context: Template context passed to ``EmailTemplate.render``.
     """
     template = EmailTemplate.objects.get(code=template_code)
+    _send_rendered_email(template, registration, context)
+
+
+def _send_rendered_email(template: EmailTemplate, registration: Registration, context: dict[str, Any]) -> None:
+    """Render an already-loaded template and send it to the registrant.
+
+    :param template: The template to render.
+    :param registration: The Registration whose address receives the email.
+    :param context: Template context passed to ``EmailTemplate.render``.
+    """
     subject, body, html_body = template.render(context)
 
     send_mail(
@@ -66,25 +81,42 @@ def send_registration_expired(registration: Registration, can_register_again: bo
     )
 
 
-def send_registration_documents_available(registration: Registration, request: HttpRequest) -> None:
-    """Notify a registrant that new event documents are available.
+def send_documents_available_emails(registrations: Iterable[Registration]) -> int:
+    """Notify several registrants, isolating per-recipient failures.
 
-    Sends a participant-specific event link that includes a short-lived signed
-    token, plus the management link for profile/session updates.
+    The template is loaded once for the whole batch.
 
-    :param registration: The Registration instance to notify.
-    :param request: The current HTTP request, used to build absolute URLs.
+    :param registrations: Registrations to notify.
+    :returns: Number of emails sent successfully.
     """
-    event_documents_url = (
-        request.build_absolute_uri(registration.event.get_absolute_url())
-        + f"?rt={registration.get_event_access_token()}"
-    )
-    _send_template_email(
-        "registration.documents_available",
-        registration,
-        {
-            "registration": registration,
-            "manage_url": request.build_absolute_uri(registration.get_manage_url()),
-            "event_documents_url": event_documents_url,
-        },
-    )
+    registrations = list(registrations)
+    if not registrations:
+        return 0
+
+    template = EmailTemplate.objects.get(code="registration.documents_available")
+    sent = 0
+
+    for registration in registrations:
+        try:
+            _send_rendered_email(template, registration, _documents_available_context(registration))
+        except Exception:
+            logger.exception("Failed to send documents email to registration %s", registration.pk)
+        else:
+            sent += 1
+
+    return sent
+
+
+def _documents_available_context(registration: Registration) -> dict[str, Any]:
+    """Build the documents-available template context with absolute links.
+
+    :param registration: The Registration the email is for.
+    :returns: Template context with participant and manage links.
+    """
+    return {
+        "registration": registration,
+        "manage_url": settings.SITE_URL + registration.get_manage_url(),
+        "event_documents_url": (
+            settings.SITE_URL + registration.event.get_absolute_url() + f"?rt={registration.get_event_access_token()}"
+        ),
+    }

@@ -1,12 +1,13 @@
 """Tests for email service helpers."""
 
 import re
+from unittest.mock import patch
 
 import pytest
 from django.core import mail, signing
-from django.test import RequestFactory
 
-from reveng_ai.services.email import send_registration_documents_available
+from reveng_ai.models.event_registrations import EVENT_REGISTRATION_ACCESS_SALT
+from reveng_ai.services.email import send_documents_available_emails
 from tests import EventFactory, RegistrationFactory
 
 
@@ -17,13 +18,13 @@ pytestmark = pytest.mark.usefixtures("email_templates")
 class TestEmailService:
     """Tests for transactional email senders."""
 
-    def test_send_registration_documents_available(self):
+    def test_send_documents_available_emails(self):
         event = EventFactory.create()
         registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
-        request = RequestFactory().get("/")
 
-        send_registration_documents_available(registration, request)
+        sent = send_documents_available_emails([registration])
 
+        assert sent == 1
         assert len(mail.outbox) == 1
         email = mail.outbox[0]
         assert registration.email in email.to
@@ -34,4 +35,14 @@ class TestEmailService:
         # The emailed token must be verifiable with the salt the event view uses.
         match = re.search(r"\?rt=([^\s\"')]+)", email.body)
         assert match is not None
-        assert signing.loads(match.group(1), salt="event-registration-access") == str(registration.uuid)
+        assert signing.loads(match.group(1), salt=EVENT_REGISTRATION_ACCESS_SALT) == str(registration.uuid)
+
+    def test_send_documents_available_emails_isolates_failures(self):
+        event = EventFactory.create()
+        failing = RegistrationFactory.create(event=event)
+        succeeding = RegistrationFactory.create(event=event)
+
+        with patch("reveng_ai.services.email.send_mail", side_effect=[RuntimeError("smtp down"), None]):
+            sent = send_documents_available_emails([failing, succeeding])
+
+        assert sent == 1
