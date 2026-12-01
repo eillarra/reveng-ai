@@ -10,7 +10,7 @@ Covers site-wide behaviour: how project members sign in with their UGent Microso
 
 Project members SHALL sign in with their UGent Microsoft account. The sign-in page offers only "Continue with UGent", followed by a site-styled confirmation step; after sign-in the user lands on the homepage, or on the protected page they were trying to reach. Account pages live under `/u/`.
 
-Currently violated: baseline B1, B2.
+Currently violated: baseline B2.
 
 #### Scenario: Protected page
 

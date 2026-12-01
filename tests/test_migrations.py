@@ -3,6 +3,8 @@
 import importlib
 
 import pytest
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
 from django.apps import apps
 from django.conf import settings
 from django.contrib.sites.models import Site
@@ -10,11 +12,13 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
 from reveng_ai.models import EmailTemplate
+from tests import UserFactory
 
 
 seed_migration = importlib.import_module("reveng_ai.migrations.0010_seed_documents_available_template")
 site_migration = importlib.import_module("reveng_ai.migrations.0011_seed_site")
 promoted_migration = importlib.import_module("reveng_ai.migrations.0012_seed_promoted_template")
+verify_migration = importlib.import_module("reveng_ai.migrations.0013_verify_ugent_emails")
 CODE = "registration.documents_available"
 PROMOTED_CODE = "registration.promoted"
 
@@ -112,3 +116,26 @@ class TestPromotedTemplateSeed:
         promoted_migration.unseed_promoted_template(apps, None)
 
         assert EmailTemplate.objects.filter(code=PROMOTED_CODE).exists()
+
+
+@pytest.mark.django_db
+class TestUGentEmailVerification:
+    """Tests for the UGent email verification migration."""
+
+    def test_forward_verifies_ugent_addresses(self):
+        user = UserFactory.create(email="member@ugent.be")
+        SocialAccount.objects.create(user=user, provider="ugent", uid="123")
+        EmailAddress.objects.filter(user=user).update(verified=False)
+
+        verify_migration.verify_ugent_emails(apps, None)
+
+        assert EmailAddress.objects.get(user=user).verified is True
+
+    def test_forward_leaves_other_providers_unverified(self):
+        user = UserFactory.create(email="member@example.com")
+        SocialAccount.objects.create(user=user, provider="microsoft", uid="123")
+        EmailAddress.objects.filter(user=user).update(verified=False)
+
+        verify_migration.verify_ugent_emails(apps, None)
+
+        assert EmailAddress.objects.get(user=user).verified is False

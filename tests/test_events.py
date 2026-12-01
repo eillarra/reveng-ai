@@ -604,7 +604,7 @@ class TestSessionModel:
         )
         registration.sessions.add(session)
 
-        with django_assert_num_queries(1):
+        with django_assert_num_queries(2):
             assert session.has_participant(user) is True
 
         with django_assert_num_queries(0):

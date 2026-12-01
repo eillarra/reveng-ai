@@ -109,12 +109,15 @@ AUTHENTICATION_BACKENDS = [
 
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+ACCOUNT_SIGNUP_ENABLED = False
+SOCIALACCOUNT_ADAPTER = "reveng_ai.ugent_provider.adapters.UGentSocialAccountAdapter"
 
 SOCIALACCOUNT_QUERY_EMAIL = True
 SOCIALACCOUNT_PROVIDERS = {
     "ugent": {
         "EMAIL_AUTHENTICATION": True,
         "TENANT": os.environ.get("UGENT_TENANT_ID", "organizations"),
+        "VERIFIED_EMAIL": True,
     },
 }
 

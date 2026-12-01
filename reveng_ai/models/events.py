@@ -442,7 +442,7 @@ class Session(BaseModel):
         self.__dict__.pop("_participant_cache", None)
 
     def has_participant(self, user: object) -> bool:
-        """Whether a signed-in user's email matches a confirmed registration.
+        """Whether a signed-in user's verified email matches a confirmed registration.
 
         Results are cached on this instance so checking several files of the
         same session does not repeat the query. The cache is cleared when the
@@ -450,11 +450,11 @@ class Session(BaseModel):
 
         :param user: The signed-in user to check.
         :returns: True when a confirmed, spot-holding registration uses the
-            user's email.
+            user's verified email.
         """
         email = (getattr(user, "email", "") or "").strip()
 
-        if not email:
+        if not email or not getattr(user, "email_verified", False):
             return False
 
         cache_key = email.casefold()

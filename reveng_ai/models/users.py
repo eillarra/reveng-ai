@@ -18,10 +18,11 @@ class User(AbstractUser):
         return self.username
 
     def refresh_from_db(self, *args: Any, **kwargs: Any) -> None:
-        """Refresh the instance and drop cached group data."""
+        """Refresh the instance and drop cached group and email data."""
         super().refresh_from_db(*args, **kwargs)
         self.__dict__.pop("group_ids", None)
         self.__dict__.pop("group_names", None)
+        self.__dict__.pop("email_verified", None)
 
     @cached_property
     def group_ids(self) -> set[int]:
@@ -45,6 +46,20 @@ class User(AbstractUser):
         :returns: Set of group names.
         """
         return set(self.groups.values_list("name", flat=True))
+
+    @cached_property
+    def email_verified(self) -> bool:
+        """Whether the user's address is a verified ``EmailAddress``.
+
+        Cached per instance so participant file access does not query per file;
+        dropped on ``refresh_from_db``. Verification changes made through
+        allauth apply to the next request's instance.
+
+        :returns: True if the email matches a verified address.
+        """
+        if not self.email:
+            return False
+        return self.emailaddress_set.filter(email__iexact=self.email, verified=True).exists()
 
 
 @receiver(m2m_changed, sender=User.groups.through)

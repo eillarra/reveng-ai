@@ -1,13 +1,17 @@
 """Authentication URL and private area access tests."""
 
+from types import SimpleNamespace
+
 import pytest
 from allauth.socialaccount.models import SocialApp
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sites.models import Site
+from django.test import RequestFactory
 from django.urls import reverse
 
-from reveng_ai.models import File
+from reveng_ai.models import File, User
+from reveng_ai.ugent_provider.adapters import UGentSocialAccountAdapter
 from tests._factories import EventFactory, FolderFactory, SessionFactory, UserFactory
 
 
@@ -30,6 +34,26 @@ class TestPrivateArea:
 
         assert response.status_code == 200
         assert b"Do you want to sign out from RevEngAI?" in response.content
+
+    def test_self_service_signup_is_closed(self, client):
+        response = client.post(
+            reverse("account_signup"),
+            {
+                "email": "new@example.com",
+                "password1": "a-very-secret-pass",
+                "password2": "a-very-secret-pass",
+            },
+        )
+
+        assert response.status_code == 200
+        assert not User.objects.filter(email="new@example.com").exists()
+
+    def test_social_adapter_allows_only_ugent_signup(self):
+        adapter = UGentSocialAccountAdapter()
+        request = RequestFactory().get("/")
+
+        assert adapter.is_open_for_signup(request, SimpleNamespace(provider="ugent")) is True
+        assert adapter.is_open_for_signup(request, SimpleNamespace(provider="microsoft")) is False
 
     def test_private_area_redirects_anonymous_users(self, client):
         """Anonymous visitors should be redirected to login."""

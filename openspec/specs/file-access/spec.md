@@ -40,9 +40,9 @@ For a signed-in user, a private file SHALL be accessible when the user belongs t
 
 ### Requirement: Session files for participants and support staff
 
-A private file attached to an event session SHALL also be accessible to signed-in users whose account email matches (case-insensitive) a confirmed, spot-holding registration that includes the session, and to members of the "Project Support Group". These grants apply in addition to any file-level groups.
+A private file attached to an event session SHALL also be accessible to signed-in users whose verified account email matches (case-insensitive) a confirmed, spot-holding registration that includes the session, and to members of the "Project Support Group". These grants apply in addition to any file-level groups.
 
-Currently violated: baseline B1, B2.
+Currently violated: baseline B2.
 
 #### Scenario: Registered participant signed in
 

@@ -4,13 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from allauth.account.models import EmailAddress
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
 from django.urls import reverse
 
 from reveng_ai.models import File
-from tests import FolderFactory, UserFactory
+from tests import EventFactory, FolderFactory, RegistrationFactory, SessionFactory, UserFactory
 
 
 def _s3_response(content: bytes = b"content") -> SimpleNamespace:
@@ -92,6 +93,36 @@ class TestMediaFileView:
         assert b"".join(response.streaming_content) == b"content"
         assert "private" in response["Cache-Control"]
         assert "no-store" in response["Cache-Control"]
+
+    def test_participant_email_must_be_verified(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        file_obj = File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/brief.pdf",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(
+            event=event, email="participant@example.com", is_confirmed=True, has_spot=True
+        )
+        registration.sessions.add(session)
+        user = UserFactory.create(email="participant@example.com")
+        EmailAddress.objects.filter(user=user).update(verified=False)
+        client = Client()
+        client.force_login(user)
+
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+            denied = client.get(file_obj.url)
+
+        assert denied.status_code == 403
+
+        EmailAddress.objects.filter(user=user).update(verified=True)
+
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+            allowed = client.get(file_obj.url)
+
+        assert allowed.status_code == 200
 
     def test_public_file_streams_without_shared_cache(self):
         folder = FolderFactory.create()
