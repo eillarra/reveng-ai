@@ -5,7 +5,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 25 open findings: 4 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9), B31 (b45d3f9), B8 (1940042), B10 (9f3434e), B37 (a7cbd2f), B27 + B28 (ff29e46), B3 (ba9bad9), B36 (f539acb) and B35 (dee6f98) are fixed on these branches.
+- 25 open findings: 4 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B6, B7, B8, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -58,31 +58,17 @@ Self-service email/password sign-up is open, and email verification is "optional
   Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:111-112, bjorn-reveng-ai:reveng_ai/urls.py:15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446, bjorn-reveng-ai:reveng_ai/site/templates/account/login.html:8-10
   Settle: proven — in the test client, POST to `/u/signup/` with `victim@example.com` returns 302, creates a user with that email and an unverified `EmailAddress`, signs it in, and `GET /files/<private session file>` passes the access check (200; S3 mocked, anonymous request 403). Close sign-up (adapter `is_open_for_signup=False`) or require a verified email for the participant grant.
 
-### B35 · bug · platform, events, event-registration · fixed
+### B35 · bug · platform, events, event-registration · fixed @dee6f98
 
-Three admin columns built links by interpolating staff-entered text into `mark_safe` without escaping it: the event changelist's venue link (`Place.__str__` → name and city), the dashboard row's event link (`Event.__str__` → title), and the registration changelist's event link. A staff user allowed to change events could therefore store script in an event or venue and run it in a superuser's admin session. All three now use `django.utils.html.format_html`.
+Admin links escape staff-entered event and venue text with `format_html`.
 
-- `format_html` in `EventAdmin.location_display`.
-- `format_html` in `_upcoming_events_table`.
-- `format_html` in `RegistrationAdmin.event_link`.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:228, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:55, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:78
-  Settle: fixed — `test_event_venue_registration_and_dashboard_links_escape_html` renders all three pages with a `<script>` title/venue and asserts raw markup is absent while the links remain.
+### B29 · bug · discoverability · fixed @3f853c7
 
-### B29 · bug · discoverability · fixed
+The JSON-LD filter escapes `<`, `>` and `&` before marking the graph safe.
 
-The JSON-LD filter JSON-encodes and then marks the result safe; `ensure_ascii=True` escapes non-ASCII characters but not `<`, so a `</script>` in any staff-entered schema field (event title, summary, description, post title, publication title) could close the script block and inject HTML into every public page carrying that graph. The filter now escapes `<`, `>` and `&` before marking the value safe.
+### B3 · bug · blog · fixed @ba9bad9
 
-Evidence: bjorn-reveng-ai:reveng_ai/site/templatetags/schema_tags.py:12-25, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13
-Settle: fixed in the cleanup branch — `test_schema_filter_escapes_script_breakout` covers a `</script>` payload.
-
-### B3 · bug · blog · fixed
-
-The post page ignored staff-set metadata on its linked content.
-
-- Videos have an `is_public` flag (default True, editable in admin under "Visibility"), but the post page listed every linked video regardless of it.
-- An attachment without a label was rendered as its storage path (`12/34/report-abc.pdf`), not its file name, leaking the internal upload layout.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/views/posts.py:50-62, bjorn-reveng-ai:reveng_ai/site/templates/posts/detail.html:22-38
-  Settle: fixed — `PostDetailView` filters `rel_videos` on `video__is_public` and annotates files with `get_file_display_name`; `test_post_detail_hides_private_videos_and_uses_file_basename` covers both.
+Post pages filter linked videos on `video__is_public` and label unlabelled attachments with the filename.
 
 ### B4 · bug · file-access · open
 
@@ -121,12 +107,9 @@ Emails are sent synchronously in the request, with no failure handling, and noth
   Evidence: bjorn-reveng-ai:reveng_ai/site/views/registration.py:72-85, bjorn-reveng-ai:reveng_ai/site/admin/events.py:303-310, bjorn-reveng-ai:reveng_ai/services/email.py:24-30, bjorn-reveng-ai:reveng_ai/models/emails.py:39-49, bjorn-reveng-ai:reveng_ai/models/emails.py:61
   Settle: Simulate an SMTP failure, then submit a name with a newline and save a broken template. Queue the emails through huey, validate the templates on save, and isolate per-recipient failures.
 
-### B6 · bug · event-documents · fixed
+### B6 · bug · event-documents · fixed @b808509
 
-The "documents available" email needs the `registration.documents_available` template; the original data migration seeded only `registration.confirmation` and `registration.expired`. Migration 0010 now seeds it idempotently, so both notify actions work on a fresh database.
-
-Evidence: bjorn-reveng-ai:reveng_ai/migrations/0010_seed_documents_available_template.py:20-46, bjorn-reveng-ai:reveng_ai/services/email.py:84-105
-Settle: fixed — reverse removes only the exact seeded row, leaving hand-edited templates intact.
+Migration 0010 seeds the `registration.documents_available` template idempotently.
 
 ### B13 · gap · event-registration · open
 
@@ -168,52 +151,29 @@ The registration admin declares `sessions` in `Meta.fields` but leaves it out of
   Evidence: bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:33, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:67-72, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:48-53, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:74-82, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446
   Settle: Open a registration with sessions in admin (no `sessions` input is rendered); then change its event and re-open it. Add `sessions` to a fieldset and, on an event change, revalidate the sessions and recompute `has_spot`.
 
-### B28 · bug · events, event-registration · fixed
+### B28 · bug · events, event-registration · fixed @ff29e46
 
-The public views and `Event.is_past` computed "today" with `timezone.now().date()` (UTC), while the admin used the server's local `date.today()`; dates are stored and displayed as Brussels calendar dates. Between 00:00 and 02:00 Brussels an event that ended yesterday still counted as upcoming, stayed on the homepage, and kept registration open; the admin tabs and dashboard could disagree with the public site by a day at the same boundary. All call sites now use `timezone.localdate()`.
+All date comparisons use `timezone.localdate()`.
 
-Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:181, bjorn-reveng-ai:reveng_ai/site/views/events.py:51, bjorn-reveng-ai:reveng_ai/site/views/homepage.py:57, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:24, bjorn-reveng-ai:reveng_ai/settings/base.py:274-280
-Settle: fixed — boundary tests freeze `timezone.now()` at 00:30 Brussels and cover `is_past`, the homepage and the 410 registration response.
+### B27 · bug · events, event-registration · fixed @ff29e46
 
-### B27 · bug · events, event-registration · fixed
+Admin tabs, KPIs and dashboard table filter on `end_date`.
 
-The admin's event tabs, dashboard KPIs and dashboard table filtered on the start date, while the public site and the event model treat an event as past only once it has ended. A multi-day event in progress was therefore listed under "Past" and dropped out of "Upcoming events", the pending-registration KPI and the dashboard table. They now filter on `end_date`.
+### B7 · bug · events, event-registration · fixed @32cc4a9
 
-Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:274-280, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:24-32
-Settle: fixed — tab and dashboard tests include an event that started yesterday and ends tomorrow.
+Session and registration times render through `timezone.localtime()`.
 
-### B7 · bug · events, event-registration · fixed
+### B8 · bug · events · fixed @1940042
 
-Session times and registration timestamps were formatted with `strftime` on stored UTC datetimes. The site timezone is Europe/Brussels, so these showed 1–2 h off. They are now rendered through `timezone.localtime`; the templates and Markdown versions already used `|date` and were correct.
+`fee_currency` is in the Fees fieldset.
 
-- Optional-session checkbox labels on the registration and manage forms.
-- Sessions report sheet names (start–end time).
-- "Registered at" column in the registrations report.
-- Session headings in the event admin: Unfold's inline title calls `get_inline_title`, which showed the UTC time.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/forms.py:124-133, bjorn-reveng-ai:reveng_ai/services/reports/events.py:54, bjorn-reveng-ai:reveng_ai/services/reports/events.py:141-142, bjorn-reveng-ai:reveng_ai/models/events.py:462
-  Settle: fixed — winter and summer cases are covered for the checkbox label, the admin heading and the report sheet names; the "Registered at" column has a local-time test.
+### B36 · bug · discoverability · fixed @f539acb
 
-### B8 · bug · events · fixed
+Migration 0011 seeds the `django_site` row from `SITE_URL`.
 
-The event admin form defines `fee_currency`, but it was not in any fieldset. The field is part of the form, so the browser never sent it and the form saved "EUR" every time. It is now in the Fees fieldset.
-Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:66, bjorn-reveng-ai:reveng_ai/site/admin/events.py:101-114, bjorn-reveng-ai:reveng_ai/site/admin/events.py:185
-Settle: fixed — the rendered change form exposes `fee_currency` and `test_form_packs_the_submitted_currency` round-trips USD.
+### B31 · bug · events · fixed @b45d3f9
 
-### B36 · bug · discoverability · fixed
-
-The project installs `django.contrib.sites` and defaults `SITE_ID` to 1, but nothing in the repo created or updated the Site row. Django created it as `example.com` on `migrate`; `/llms.txt` takes its title from `Site.name` and the sitemap takes its absolute host from `Site.domain`. Migration 0011 now upserts the row from `SITE_URL` and sets the name to "RevEngAI".
-
-- `SITE_URL` is set in base and production; the migration uses it as the domain.
-- A later domain change needs a follow-up migration or deploy-time sync.
-  Evidence: bjorn-reveng-ai:reveng_ai/migrations/0011_seed_site.py:14-34, bjorn-reveng-ai:reveng_ai/settings/base.py:162, bjorn-reveng-ai:reveng_ai/settings/production.py:28, bjorn-reveng-ai:tests/conftest.py:12-21
-  Settle: fixed — `seeded_site` applies the migration in tests; the sitemap endpoint asserts the host derived from `SITE_URL`; scheme-less values are normalised and an empty host raises `ImproperlyConfigured`.
-
-### B31 · bug · events · fixed
-
-Every event detail page used to share the same browser title, "Event — RevEngAI": the view set a static `page_title` instead of using the event, unlike the blog detail page which titles itself with the post. The detail view now sets `self.event` and overrides `get_page_title()` to return `f"{event.title} — RevEngAI"`.
-
-Evidence: bjorn-reveng-ai:reveng_ai/site/views/events.py:176-182
-Settle: fixed — `test_event_detail_page` asserts the event title appears in `<title>` and `test_event_detail_escapes_title` covers HTML escaping.
+The event detail page titles itself with the event name.
 
 ### B15 · gap · events · open
 
@@ -228,11 +188,9 @@ Settle: Save an event that ends before it starts. Validate the date order in `Ev
 Evidence: bjorn-reveng-ai:reveng_ai/models/documents.py:24-31, bjorn-reveng-ai:reveng_ai/models/documents.py:46-49, bjorn-reveng-ai:reveng_ai/site/views/private.py:96-113
 Settle: proven — `full_clean()` accepts a self-parent and `str()` raises `RecursionError`; the breadcrumb walk has a visited guard, but self/descendant parents should also be rejected in `clean()`.
 
-### B10 · bug · event-registration · fixed
+### B10 · bug · event-registration · fixed @9f3434e
 
-The success page's default heading said "Registration confirmed", but the registration is still unconfirmed until the email link is clicked. Unconfirmed registrations are deleted after 24 h. The default heading now says the registration is pending confirmation.
-Evidence: bjorn-reveng-ai:reveng_ai/site/templates/registration/success.html:4
-Settle: fixed — `test_success_page` asserts the default heading.
+The success page states the registration is pending confirmation.
 
 ## Findings — P3: gaps and operational work
 
@@ -255,12 +213,9 @@ The blog and publications pages are only partly wired into the agent layer, alth
   Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:70, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:68, bjorn-reveng-ai:reveng_ai/site/views/posts.py:12-16, bjorn-reveng-ai:reveng_ai/site/views/publications.py:10-14, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13, bjorn-reveng-ai:pyproject.toml:7-23
   Settle: proven — `Accept: text/markdown` returns 200 for the homepage and event pages, 501 for `/blog/`, `/blog/<pk>/<slug>/` and `/publications/`; `/llms.txt` lists both under `## general` with no description. Add the markdown extra (or `.md` templates) and set the `llms` metadata.
 
-### B37 · bug · discoverability, events · fixed
+### B37 · bug · discoverability, events · fixed @a7cbd2f
 
-Workshop event pages were typed `Event` in JSON-LD, not `EducationEvent` as the spec requires. `Event.to_schema_org()` maps the workshop type correctly, but `EventSchema.to_graph()` then called `event_node.update(self.to_stub())`, and `to_stub()` hard-codes `"@type": "Event"`, overwriting it. The detail graph now drops `@type` from the stub before merging; list items keep `Event`.
-
-Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/events.py:39-44
-Settle: fixed — the test asserts `EducationEvent` on the detail graph and rendered page, and `Event` on the list stub.
+Workshop detail graphs keep `EducationEvent`.
 
 ### B26 · gap · event-documents, file-access · open
 

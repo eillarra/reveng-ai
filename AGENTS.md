@@ -31,6 +31,8 @@ Branch + PR for sensitive areas — auth, permissions, serializers / schemas, pa
 
 `openspec/specs/` is source of truth for behaviour; spec-driven changes via OpenSpec (`openspec/changes/`).
 
+Bug findings live in `openspec/baseline.md` — one ledger; ids are never deleted or renumbered (specs, cards and PRs reference them). Fixing a bug restores specced behaviour: remove the `Currently violated: baseline Bx` line from the spec and mark the finding `fixed @<sha>` (branch SHA until merge, merged SHA after), collapsed to one line: id, status, one-sentence outcome. Full evidence and root cause stay in the fixing commit/PR. Specs never record fixed bugs.
+
 ## Python
 
 - PEP 8; type hints on all signatures.
