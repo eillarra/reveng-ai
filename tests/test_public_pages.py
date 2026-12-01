@@ -1,17 +1,18 @@
 """Tests for public blog, publication, schema, and sitemap behavior."""
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
-from reveng_ai.models import Post, Publication
+from reveng_ai.models import File, Post, Publication, RelatedVideo
 from reveng_ai.site.schemas.contents import PostSchema, PostsCollectionSchema
 from reveng_ai.site.schemas.publications import PublicationSchema, PublicationsCollectionSchema
 from reveng_ai.site.sitemaps.events import EventsSitemap
 from reveng_ai.site.sitemaps.pages import PagesSitemap
 from reveng_ai.site.templatetags.schema_tags import schema_to_json
-from tests import EventFactory, PostFactory, PublicationFactory
+from tests import EventFactory, PostFactory, PublicationFactory, VideoFactory
 
 
 @pytest.mark.django_db
@@ -59,6 +60,29 @@ class TestPostViews:
         assert b"application/ld+json" in response.content
         assert b"BlogPosting" in response.content
         assert response.context["schema"]["@graph"][0]["@type"] == "BlogPosting"
+
+    def test_post_detail_hides_private_videos_and_uses_file_basename(self, client):
+        post = PostFactory.create(is_published=True, published_at=timezone.now())
+        content_type = ContentType.objects.get_for_model(post)
+        public_video = VideoFactory.create(title="Public Video", is_public=True)
+        private_video = VideoFactory.create(title="Private Video", is_public=False)
+        RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=public_video)
+        RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=private_video)
+        File.objects.create(
+            content_type=content_type,
+            object_id=post.pk,
+            file="12/34/report-abc.pdf",
+            label="",
+            is_public=True,
+        )
+
+        response = client.get(post.get_absolute_url())
+
+        content = response.content.decode()
+        assert "Public Video" in content
+        assert "Private Video" not in content
+        assert ">report-abc.pdf</a>" in content
+        assert ">12/34/report-abc.pdf</a>" not in content
 
     def test_post_list_includes_schema_json(self, client):
         PostFactory.create(is_published=True, published_at=timezone.now())

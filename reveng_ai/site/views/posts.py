@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
 from reveng_ai.models import Post
+from reveng_ai.services.session_files import get_file_display_name
 from reveng_ai.site.schemas.contents import PostSchema, PostsCollectionSchema
 
 from .base import WebView
@@ -43,14 +44,22 @@ class PostDetailView(WebView):
         :returns: Rendered response with post content.
         """
         post = get_object_or_404(
-            Post.objects.select_related("author").prefetch_related("rel_files", "rel_videos__video"),
+            Post.objects.select_related("author"),
             pk=pk,
             is_published=True,
         )
-        public_files = post.rel_files.filter(is_public=True)
+        public_files = list(post.rel_files.filter(is_public=True))
+        for file_obj in public_files:
+            file_obj.display_name = get_file_display_name(file_obj)
+        public_videos = post.rel_videos.filter(video__is_public=True).select_related("video")
         return self.render(
             request,
-            {"post": post, "public_files": public_files, "page_title": f"{post.title} — RevEngAI"},
+            {
+                "post": post,
+                "public_files": public_files,
+                "public_videos": public_videos,
+                "page_title": f"{post.title} — RevEngAI",
+            },
             post=post,
         )
 

@@ -19,25 +19,23 @@
   </div>
   {% endif %}
 
-  {% with videos=post.rel_videos.all %}
-  {% if videos %}
+  {% if public_videos %}
   <section>
     <h3>Videos</h3>
     <ul>
-      {% for rel in videos %}
+      {% for rel in public_videos %}
       <li><a href="{{ rel.video.url }}" target="_blank" rel="noopener">{{ rel.video.title }}</a></li>
       {% endfor %}
     </ul>
   </section>
   {% endif %}
-  {% endwith %}
 
   {% if public_files %}
   <section>
     <h3>Attachments</h3>
     <ul>
       {% for f in public_files %}
-      <li><a href="{{ f.url }}">{{ f.label|default:f.file.name }}</a></li>
+      <li><a href="{{ f.url }}">{{ f.display_name }}</a></li>
       {% endfor %}
     </ul>
   </section>

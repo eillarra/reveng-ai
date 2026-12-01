@@ -33,8 +33,6 @@ Each published post SHALL be served at `/blog/<id>/<slug>/` with title, date, au
 
 A post SHALL list its linked videos in staff-set order as external links titled with the video title, showing only videos marked public.
 
-Currently violated: baseline B3.
-
 #### Scenario: Private video
 
 - **WHEN** a post links a video not marked public
@@ -43,8 +41,6 @@ Currently violated: baseline B3.
 ### Requirement: Public attachments
 
 A post SHALL list its public file attachments under "Attachments", labelled by their label or file name; private attachments are never listed.
-
-Currently violated: baseline B3.
 
 #### Scenario: Private attachment
 
