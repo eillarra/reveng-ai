@@ -33,3 +33,7 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 WORKDIR /app
 
 COPY . /app
+
+# Nomad has no predeploy hook: bake the collected static files into the image.
+# Production settings so whitenoise gets its hashed manifest; no DB/S3 access at build.
+RUN DJANGO_ENV=production DJANGO_SECRET_KEY=build python manage.py collectstatic --noinput

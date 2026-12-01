@@ -24,7 +24,10 @@ SECRET_KEY = _secret_key
 
 
 DEBUG = False
-ALLOWED_HOSTS = (os.environ.get("DJANGO_ALLOWED_HOST", "reveng-ai.ugent.be"),)
+_allowed_hosts = [os.environ.get("DJANGO_ALLOWED_HOST", "reveng-ai.ugent.be")]
+if nomad_ip := os.environ.get("NOMAD_IP_http"):  # noqa: SIM112 -- Nomad names it after the port label.
+    _allowed_hosts.append(nomad_ip)
+ALLOWED_HOSTS = tuple(_allowed_hosts)
 SITE_URL = f"https://{os.environ.get('DJANGO_ALLOWED_HOST', 'reveng-ai.ugent.be')}"
 MEDIA_ROOT = "/storage/media/"
 
