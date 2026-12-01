@@ -22,6 +22,9 @@ from reveng_ai.services.s3 import get_s3_response
 logger = logging.getLogger(__name__)
 
 
+PUBLIC_FILE_MAX_AGE_SECONDS = 3600
+
+
 class MediaFileView(View):
     """Proxy view that streams files from S3, enforcing per-file access control.
 
@@ -154,9 +157,9 @@ def _build_file_response(file_obj: File) -> HttpResponseBase:
         response = _serve_local_fallback(file_obj)
 
     if file_obj.is_public:
-        # Streaming already bypasses the site cache; `private` also keeps the local
-        # fallback and downstream shared caches from retaining bodies.
-        patch_cache_control(response, private=True, max_age=31536000)
+        # Short max-age and private-only: a public→private flip takes effect within
+        # the hour and no shared cache (including Django's page cache) keeps a copy.
+        patch_cache_control(response, private=True, max_age=PUBLIC_FILE_MAX_AGE_SECONDS)
     else:
         add_never_cache_headers(response)
 

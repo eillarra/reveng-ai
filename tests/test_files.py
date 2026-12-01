@@ -103,9 +103,32 @@ class TestMediaFileView:
         assert response.status_code == 200
         assert response.streaming is True
         assert b"".join(response.streaming_content) == b"content"
-        assert "private" in response["Cache-Control"]
-        assert "max-age=31536000" in response["Cache-Control"]
-        assert "no-store" not in response["Cache-Control"]
+        assert response["Cache-Control"] == "private, max-age=3600"
+
+    def test_public_to_private_flip_is_not_served_from_cache(self):
+        group = Group.objects.create(name="Members")
+        folder = FolderFactory.create()
+        folder.allowed_groups.add(group)
+        file_obj = _file_for(folder, "1/1/flip.pdf", is_public=True)
+        user = UserFactory.create(email="member@example.com")
+        user.groups.add(group)
+        client = Client()
+        client.force_login(user)
+
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+            public_response = client.get(file_obj.url)
+
+        assert public_response.status_code == 200
+        assert "max-age=3600" in public_response["Cache-Control"]
+
+        file_obj.is_public = False
+        file_obj.save(update_fields=["is_public"])
+
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+            private_response = client.get(file_obj.url)
+
+        assert private_response.status_code == 200
+        assert "no-store" in private_response["Cache-Control"]
 
     def test_gzipped_s3_body_does_not_forward_stored_length(self):
         folder = FolderFactory.create()
@@ -135,6 +158,7 @@ class TestMediaFileView:
         assert response.content == b"local-bytes"
         assert response["Content-Disposition"] == 'inline; filename="local.pdf"'
         assert "private" in response["Cache-Control"]
+        assert "max-age=3600" in response["Cache-Control"]
 
     def test_local_fallback_returns_404_when_file_missing(self, settings, tmp_path):
         settings.MEDIA_ROOT = tmp_path
