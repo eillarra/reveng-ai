@@ -1,20 +1,20 @@
 # Baseline — 2026-10-30 (refreshed 2026-12-01)
 
-Sources: branch `fix/file-events-hardening` (`main`@6f8f35c + `fix/sentry-sdk-3`@66ea899)
+Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk-3` → `main`@6f8f35c)
 
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 33 open findings: 12 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: B23's dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9) and B31 (b45d3f9) are fixed on this branch.
+- 26 open findings: 5 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9), B31 (b45d3f9), B8 (1940042), B10 (9f3434e), B37 (a7cbd2f), B27 + B28 (ff29e46), B3 (ba9bad9) and B36 (f539acb) are fixed on these branches.
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
 - Deletion does not clean up session files: `Event` and `Session` have no `GenericRelation`, so deleting either leaves the `File` rows and their S3 objects behind; a public orphan stays downloadable at `/files/` (B34).
-- Discoverability still points away from the site: the `django_site` row is never seeded, so `/llms.txt` is headed `# example.com` and the sitemap advertises `http://example.com` (B36), and workshop pages emit `Event` instead of `EducationEvent` because `to_stub()` overwrites the type (B37).
+- Discoverability now points at the site: migration 0011 seeds the `django_site` row from `SITE_URL`, so `/llms.txt` and the sitemap use the real host (B36), and workshop detail graphs keep `EducationEvent` instead of being overwritten by `to_stub()` (B37). Markdown representations for blog and publications remain under B17.
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B3 (filter videos), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14, B28.
+- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14.
 
 ## Map
 
@@ -33,18 +33,18 @@ Sources: branch `fix/file-events-hardening` (`main`@6f8f35c + `fix/sentry-sdk-3`
 
 ## Capabilities
 
-| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                                                                         |
-| ------------------ | ---- | ------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| events             | 8    | partial      | tested | B8 (bug), B15 (gap), B24 (gap), B27 (bug), B28 (bug), B35 (bug), B37 (bug)                                                                                       |
-| event-registration | 13   | partial      | tested | B5 (bug), B9 (bug), B10 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B27 (bug), B28 (bug), B30 (gap), B35 (bug) |
-| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                                                              |
-| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B4 (bug), B23 (dead), B26 (gap), B34 (gap)                                                                                              |
-| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                                                                        |
-| blog               | 4    | partial      | thin   | B3 (bug), B17 (drift), B23 (dead)                                                                                                                                |
-| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                                                           |
-| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                                                        |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap), B36 (bug), B37 (bug)                                                                                                                     |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                                                   |
+| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                                        |
+| ------------------ | ---- | ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                                                 |
+| event-registration | 13   | partial      | tested | B5 (bug), B9 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap), B35 (bug) |
+| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                             |
+| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B4 (bug), B23 (dead), B26 (gap), B34 (gap)                                                             |
+| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                                       |
+| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                                                         |
+| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                          |
+| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                       |
+| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                                                          |
+| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                  |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -75,14 +75,14 @@ The JSON-LD filter JSON-encodes and then marks the result safe; `ensure_ascii=Tr
 Evidence: bjorn-reveng-ai:reveng_ai/site/templatetags/schema_tags.py:12-25, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13
 Settle: fixed in the cleanup branch — `test_schema_filter_escapes_script_breakout` covers a `</script>` payload.
 
-### B3 · bug · blog · open
+### B3 · bug · blog · fixed
 
-The post page ignores staff-set metadata on its linked content.
+The post page ignored staff-set metadata on its linked content.
 
-- Videos have an `is_public` flag (default True, editable in admin under "Visibility"), but the post page lists every linked video regardless of it.
-- An attachment without a label is rendered as its storage path (`12/34/report-abc.pdf`), not its file name, leaking the internal upload layout.
-  Evidence: bjorn-reveng-ai:reveng_ai/models/media.py:20, bjorn-reveng-ai:reveng_ai/site/templates/posts/detail.html:22-32, bjorn-reveng-ai:reveng_ai/site/templates/posts/detail.html:40
-  Settle: proven — linking a non-public video and a label-less attachment to a published post renders both: the video title and the storage path with its random suffix. Filter `rel.videos` on `video__is_public` and fall back to the base file name.
+- Videos have an `is_public` flag (default True, editable in admin under "Visibility"), but the post page listed every linked video regardless of it.
+- An attachment without a label was rendered as its storage path (`12/34/report-abc.pdf`), not its file name, leaking the internal upload layout.
+  Evidence: bjorn-reveng-ai:reveng_ai/site/views/posts.py:50-62, bjorn-reveng-ai:reveng_ai/site/templates/posts/detail.html:22-38
+  Settle: fixed — `PostDetailView` filters `rel_videos` on `video__is_public` and annotates files with `get_file_display_name`; `test_post_detail_hides_private_videos_and_uses_file_basename` covers both.
 
 ### B4 · bug · file-access · open
 
@@ -168,19 +168,19 @@ The registration admin declares `sessions` in `Meta.fields` but leaves it out of
   Evidence: bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:33, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:67-72, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:48-53, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:74-82, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446
   Settle: Open a registration with sessions in admin (no `sessions` input is rendered); then change its event and re-open it. Add `sessions` to a fieldset and, on an event change, revalidate the sessions and recompute `has_spot`.
 
-### B28 · bug · events, event-registration · open
+### B28 · bug · events, event-registration · fixed
 
-The public views and `Event.is_past` compute "today" with `timezone.now().date()` (UTC), while the admin uses the server's local `date.today()`; dates are stored and displayed as Brussels calendar dates. Between 00:00 and 02:00 Brussels an event that ended yesterday still counts as upcoming, stays on the homepage, and keeps registration open; the admin tabs and dashboard can disagree with the public site by a day at the same boundary.
+The public views and `Event.is_past` computed "today" with `timezone.now().date()` (UTC), while the admin used the server's local `date.today()`; dates are stored and displayed as Brussels calendar dates. Between 00:00 and 02:00 Brussels an event that ended yesterday still counted as upcoming, stayed on the homepage, and kept registration open; the admin tabs and dashboard could disagree with the public site by a day at the same boundary. All call sites now use `timezone.localdate()`.
 
-Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:89, bjorn-reveng-ai:reveng_ai/models/events.py:179, bjorn-reveng-ai:reveng_ai/site/views/events.py:50-52, bjorn-reveng-ai:reveng_ai/site/views/homepage.py:57-58, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:24-25, bjorn-reveng-ai:reveng_ai/settings/base.py:273-279
-Settle: proven — freeze the clock at 00:30 Brussels on 2 June with an event ending 1 June: `is_past` is False, the event is listed under "Upcoming", the homepage features it and the registration form returns 200. Use `timezone.localdate()` throughout.
+Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:181, bjorn-reveng-ai:reveng_ai/site/views/events.py:51, bjorn-reveng-ai:reveng_ai/site/views/homepage.py:57, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:24, bjorn-reveng-ai:reveng_ai/settings/base.py:274-280
+Settle: fixed — boundary tests freeze `timezone.now()` at 00:30 Brussels and cover `is_past`, the homepage and the 410 registration response.
 
-### B27 · bug · events, event-registration · open
+### B27 · bug · events, event-registration · fixed
 
-The admin's event tabs, dashboard KPIs and dashboard table filter on the start date, while the public site and the event model treat an event as past only once it has ended. A multi-day event in progress is therefore listed under "Past" and drops out of "Upcoming events", the pending-registration KPI and the dashboard table.
+The admin's event tabs, dashboard KPIs and dashboard table filtered on the start date, while the public site and the event model treat an event as past only once it has ended. A multi-day event in progress was therefore listed under "Past" and dropped out of "Upcoming events", the pending-registration KPI and the dashboard table. They now filter on `end_date`.
 
-Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:271-281, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:25, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:30-32, bjorn-reveng-ai:reveng_ai/site/views/events.py:50-52
-Settle: Open the admin with an event that started yesterday and ends tomorrow; it appears only under "Past". Filter the tabs, KPIs and table on `end_date`, as the public site does.
+Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:274-280, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:24-32
+Settle: fixed — tab and dashboard tests include an event that started yesterday and ends tomorrow.
 
 ### B7 · bug · events, event-registration · fixed
 
@@ -193,20 +193,20 @@ Session times and registration timestamps were formatted with `strftime` on stor
   Evidence: bjorn-reveng-ai:reveng_ai/site/forms.py:124-133, bjorn-reveng-ai:reveng_ai/services/reports/events.py:54, bjorn-reveng-ai:reveng_ai/services/reports/events.py:141-142, bjorn-reveng-ai:reveng_ai/models/events.py:462
   Settle: fixed — winter and summer cases are covered for the checkbox label, the admin heading and the report sheet names; the "Registered at" column has a local-time test.
 
-### B8 · bug · events · open
+### B8 · bug · events · fixed
 
-The event admin form defines `fee_currency`, but it is not in any fieldset. The field is still part of the form (verified by building `EventAdmin.get_form`), so the browser never sends it and the form saves "EUR" every time. A non-EUR currency can't be set or kept.
-Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:66, bjorn-reveng-ai:reveng_ai/site/admin/events.py:107, bjorn-reveng-ai:reveng_ai/site/admin/events.py:161-189
-Settle: proven — submitting `EventForm` with a USD event and no `fee_currency` input saves `currency: "EUR"`. The rendered change form has no `fee_currency` input and no "USD" value. Add `fee_currency` to the Fees fieldset.
+The event admin form defines `fee_currency`, but it was not in any fieldset. The field is part of the form, so the browser never sent it and the form saved "EUR" every time. It is now in the Fees fieldset.
+Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:66, bjorn-reveng-ai:reveng_ai/site/admin/events.py:101-114, bjorn-reveng-ai:reveng_ai/site/admin/events.py:185
+Settle: fixed — the rendered change form exposes `fee_currency` and `test_event_form_persists_fee_currency` round-trips USD.
 
-### B36 · bug · discoverability · open
+### B36 · bug · discoverability · fixed
 
-The project installs `django.contrib.sites` and defaults `SITE_ID` to 1, but nothing in the repo creates or updates the Site row. Django creates it as `example.com` on `migrate`; `/llms.txt` takes its title from `Site.name` and the sitemap takes its absolute host from `Site.domain`. The repo's own `SITE_URL` is not used by either, so a fresh production database advertises `# example.com` and `http://example.com/...` unless someone edits the Site row by hand.
+The project installs `django.contrib.sites` and defaults `SITE_ID` to 1, but nothing in the repo created or updated the Site row. Django created it as `example.com` on `migrate`; `/llms.txt` takes its title from `Site.name` and the sitemap takes its absolute host from `Site.domain`. Migration 0011 now upserts the row from `SITE_URL` and sets the name to "RevEngAI".
 
-- `SITE_URL` is set in base and production but only read by the expiry email.
-- `/llms.txt` entries use the request host, so only the header is wrong there; every `<loc>` in the sitemap is wrong.
-  Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:24, bjorn-reveng-ai:reveng_ai/settings/base.py:33, bjorn-reveng-ai:reveng_ai/settings/base.py:161, bjorn-reveng-ai:reveng_ai/settings/production.py:25-27, bjorn-reveng-ai:reveng_ai/urls.py:13, bjorn-reveng-ai:reveng_ai/site/urls.py:62-67, bjorn-reveng-ai:predeploy.sh:4
-  Settle: proven in the test client — `/llms.txt` starts `# example.com` and `/sitemap-pages.xml` contains `<loc>http://example.com/</loc>` even though the request host is `testserver`. Request both in production; if the host is `example.com`, seed the `django_site` row (`domain` and `name`) in a data migration or deploy step. `FOR_AGENTS_SITE_TITLE` only fixes the llms header, not the sitemap.
+- `SITE_URL` is set in base and production; the migration uses it as the domain.
+- A later domain change needs a follow-up migration or deploy-time sync.
+  Evidence: bjorn-reveng-ai:reveng_ai/migrations/0011_seed_site.py:14-34, bjorn-reveng-ai:reveng_ai/settings/base.py:162, bjorn-reveng-ai:reveng_ai/settings/production.py:28, bjorn-reveng-ai:tests/conftest.py:11-19
+  Settle: fixed — `seeded_site` applies the migration in tests; the sitemap endpoint asserts `SITE_URL` and the llms heading is `# RevEngAI`.
 
 ### B31 · bug · events · fixed
 
@@ -228,11 +228,11 @@ Settle: Save an event that ends before it starts. Validate the date order in `Ev
 Evidence: bjorn-reveng-ai:reveng_ai/models/documents.py:24-31, bjorn-reveng-ai:reveng_ai/models/documents.py:46-49, bjorn-reveng-ai:reveng_ai/site/views/private.py:96-113
 Settle: proven — `full_clean()` accepts a self-parent and `str()` raises `RecursionError`; the breadcrumb walk has a visited guard, but self/descendant parents should also be rejected in `clean()`.
 
-### B10 · bug · event-registration · open
+### B10 · bug · event-registration · fixed
 
-The success page's default heading says "Registration confirmed", but the registration is still unconfirmed until the email link is clicked. Unconfirmed registrations are deleted after 24 h.
+The success page's default heading said "Registration confirmed", but the registration is still unconfirmed until the email link is clicked. Unconfirmed registrations are deleted after 24 h. The default heading now says the registration is pending confirmation.
 Evidence: bjorn-reveng-ai:reveng_ai/site/templates/registration/success.html:4
-Settle: Check whether `registration.success_title` is overridden in production contents; either way the built-in default should say the registration is pending confirmation.
+Settle: fixed — `test_success_page` asserts the default heading.
 
 ## Findings — P3: gaps and operational work
 
@@ -255,12 +255,12 @@ The blog and publications pages are only partly wired into the agent layer, alth
   Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:70, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:68, bjorn-reveng-ai:reveng_ai/site/views/posts.py:12-16, bjorn-reveng-ai:reveng_ai/site/views/publications.py:10-14, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13, bjorn-reveng-ai:pyproject.toml:7-23
   Settle: proven — `Accept: text/markdown` returns 200 for the homepage and event pages, 501 for `/blog/`, `/blog/<pk>/<slug>/` and `/publications/`; `/llms.txt` lists both under `## general` with no description. Add the markdown extra (or `.md` templates) and set the `llms` metadata.
 
-### B37 · bug · discoverability, events · open
+### B37 · bug · discoverability, events · fixed
 
-Workshop event pages are typed `Event` in JSON-LD, not `EducationEvent` as the spec requires. `Event.to_schema_org()` maps the workshop type correctly, but `EventSchema.to_graph()` then calls `event_node.update(self.to_stub())`, and `to_stub()` hard-codes `"@type": "Event"`, overwriting it.
+Workshop event pages were typed `Event` in JSON-LD, not `EducationEvent` as the spec requires. `Event.to_schema_org()` maps the workshop type correctly, but `EventSchema.to_graph()` then called `event_node.update(self.to_stub())`, and `to_stub()` hard-codes `"@type": "Event"`, overwriting it. The detail graph now drops `@type` from the stub before merging; list items keep `Event`.
 
-Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:326-331, bjorn-reveng-ai:reveng_ai/site/schemas/events.py:20-31, bjorn-reveng-ai:reveng_ai/site/schemas/events.py:40
-Settle: proven — a workshop event's detail page graph has `['Event', 'BreadcrumbList']`, while `event.to_schema_org()` alone returns `EducationEvent`. Build the stub without `@type` for the detail graph (keep it for list items), or merge only the stub's `@id` / `url` / name fields.
+Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/events.py:39-44
+Settle: fixed — the test asserts `EducationEvent` on the detail graph and rendered page, and `Event` on the list stub.
 
 ### B26 · gap · event-documents, file-access · open
 
