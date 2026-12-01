@@ -5,7 +5,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 22 open findings: 1 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B4, B5, B6, B7, B8, B9, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
+- 21 open findings: 0 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B1, B3, B4, B5, B6, B7, B8, B9, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -14,7 +14,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require verified email), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B11, B9, B14.
+- **Fix first (P1):** B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B11, B9, B14.
 
 ## Map
 
@@ -38,25 +38,19 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 | events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                  |
 | event-registration | 13   | partial      | tested | B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap) |
 | event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                              |
-| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B23 (dead), B26 (gap), B34 (gap)                                        |
+| file-access        | 6    | partial      | tested | B2 (question), B23 (dead), B26 (gap), B34 (gap)                                                  |
 | shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                        |
 | blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                          |
 | publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                           |
 | site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                        |
 | discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                           |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                              |
+| platform           | 4    | complete     | thin   | B2 (question), B33 (drift, cross-cutting)                                                        |
 
 ## Findings — P1: access, exposure and XSS
 
-### B1 · bug · platform, file-access, event-documents · open
+### B1 · bug · platform, file-access, event-documents · fixed @cadabcf
 
-Self-service email/password sign-up is open, and email verification is "optional" (allauth default), so new accounts are signed in right away. The sign-in page only offers UGent. Private session files are granted to any signed-in user whose account email matches a confirmed registration. So anyone can sign up at `/u/signup/` with a participant's email address and download that participant's private session files.
-
-- Sign-up open: `ACCOUNT_SIGNUP_FIELDS` with passwords, default adapter (`is_open_for_signup` → True), allauth 65.20.1 `EMAIL_VERIFICATION` = optional.
-- Email-match grant does not check that the email is verified.
-- Proven: the sign-up sets `User.email` (not just the unverified `EmailAddress` row), which is exactly the field `is_accessible_by_user` trusts.
-  Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:111-112, bjorn-reveng-ai:reveng_ai/urls.py:15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446, bjorn-reveng-ai:reveng_ai/site/templates/account/login.html:8-10
-  Settle: proven — in the test client, POST to `/u/signup/` with `victim@example.com` returns 302, creates a user with that email and an unverified `EmailAddress`, signs it in, and `GET /files/<private session file>` passes the access check (200; S3 mocked, anonymous request 403). Close sign-up (adapter `is_open_for_signup=False`) or require a verified email for the participant grant.
+Local signup is closed (UGent social signup only) and the participant file grant requires a verified email; migration 0013 verifies existing UGent addresses.
 
 ### B35 · bug · platform, events, event-registration · fixed @dee6f98
 
