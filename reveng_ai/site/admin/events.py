@@ -182,7 +182,7 @@ class EventAdmin(ModelAdmin):
             "Fees",
             {
                 "classes": ["tab"],
-                "fields": ["fee_regular", "fee_student", "fee_early_regular", "fee_early_student"],
+                "fields": ["fee_regular", "fee_student", "fee_currency", "fee_early_regular", "fee_early_student"],
             },
         ),
         metadata_tab,

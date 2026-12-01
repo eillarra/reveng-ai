@@ -82,7 +82,7 @@ The homepage SHALL feature the next event whose end date is today or later (earl
 
 Staff SHALL manage events in the admin with type (kick-off, demonstration, workshop, meeting), title, summary (max 200 characters), description, dates, venue or external URL/location, registration toggle, deadline, participant limit (0 = unlimited) and fees (regular, student, currency, early-bird deadline and early-bird fees; non-negative integers).
 
-Currently violated: baseline B8, B27.
+Currently violated: baseline B27.
 
 #### Scenario: Event list in admin
 

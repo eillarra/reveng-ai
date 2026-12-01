@@ -7,6 +7,7 @@ import pytest
 from django.core import mail
 from openpyxl import load_workbook
 
+from reveng_ai.site.admin.events import EventForm
 from tests import (
     EmailTemplateFactory,
     EventFactory,
@@ -35,6 +36,34 @@ class TestAdminSmoke:
         assert b"Registrations" in response.content
         assert b"Notify" in response.content
         assert b"Documents available" in response.content
+
+    def test_event_change_form_exposes_fee_currency(self, admin_client):
+        event = EventFactory.create()
+
+        response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/change/")
+
+        assert b'name="fee_currency"' in response.content
+
+    def test_event_form_persists_fee_currency(self):
+        event = EventFactory.create()
+        form = EventForm(
+            data={
+                "type": event.type,
+                "title": event.title,
+                "start_date": event.start_date.isoformat(),
+                "end_date": event.end_date.isoformat(),
+                "max_participants": event.max_participants,
+                "fee_regular": 50,
+                "fee_student": 25,
+                "fee_currency": "USD",
+            },
+            instance=event,
+        )
+
+        assert form.is_valid(), form.errors
+        saved = form.save()
+
+        assert saved.fees.currency == "USD"
 
     def test_event_change_form_is_multipart(self, admin_client):
         """Guard multipart encoding for FileFields nested under SessionInline -> SessionFileInline.
