@@ -25,7 +25,7 @@ Currently violated: baseline B28.
 
 ### Requirement: Event detail page
 
-The system SHALL serve each event at a stable URL keyed by its public identifier, showing title, dates, location, summary, Markdown description, programme and venue details. An unknown identifier SHALL return 404. Location reads as the venue name and city, else the free-text external location, else "Online".
+The system SHALL serve each event at a stable URL keyed by its public identifier, showing title, dates, location, summary, Markdown description, programme and venue details. An unknown identifier SHALL return 404. Location reads as the venue name and city, else the free-text external location, else "Online". The browser title SHALL read `<event title> — RevEngAI`.
 
 #### Scenario: Unknown event
 

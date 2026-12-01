@@ -68,6 +68,8 @@ class EventDetailView(WebView):
     """
 
     template_name = "events/detail.html"
+    page_title = "Event — RevEngAI"
+    event: Event | None = None
     enable_dev_toggle = True
     include_in_llms = False
     llms_kind = "Events"
@@ -138,6 +140,7 @@ class EventDetailView(WebView):
     def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         """Display the event detail page."""
         event = self.get_event(uuid)
+        self.event = event
         registration = self._get_registration_from_token(request, event)
         sessions = list(event.sessions.all())
         session_files_by_id = get_session_files(sessions)
@@ -173,4 +176,10 @@ class EventDetailView(WebView):
         )
 
     def get_page_title(self) -> str:
-        return "Event — RevEngAI"
+        """Return the browser title for the event being displayed.
+
+        :returns: ``<event title> — RevEngAI``, or the generic fallback.
+        """
+        if self.event is not None:
+            return f"{self.event.title} — RevEngAI"
+        return super().get_page_title()

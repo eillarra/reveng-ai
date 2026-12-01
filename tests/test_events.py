@@ -655,7 +655,16 @@ class TestEventViews:
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
         assert response.status_code == 200
         assert b"Kick-off" in response.content
+        assert f"<title>{event.title} — RevEngAI</title>".encode() in response.content
         assert "no-cache" in response["Cache-Control"]
+
+    def test_event_detail_escapes_title(self):
+        event = EventFactory.create(title="<script>alert(1)</script>")
+        client = Client()
+        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        assert b"<script>alert(1)</script>" not in response.content
+        assert "<title>&lt;script&gt;alert(1)&lt;/script&gt; — RevEngAI</title>".encode() in response.content
 
     def test_event_detail_has_json_ld(self):
         event = EventFactory.create(title="Demo Day")
