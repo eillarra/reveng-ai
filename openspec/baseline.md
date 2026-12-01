@@ -5,7 +5,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 26 open findings: 5 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9), B31 (b45d3f9), B8 (1940042), B10 (9f3434e), B37 (a7cbd2f), B27 + B28 (ff29e46), B3 (ba9bad9) and B36 (f539acb) are fixed on these branches.
+- 25 open findings: 4 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb); B6 (b808509), B7 (32cc4a9), B31 (b45d3f9), B8 (1940042), B10 (9f3434e), B37 (a7cbd2f), B27 + B28 (ff29e46), B3 (ba9bad9), B36 (f539acb) and B35 (dee6f98) are fixed on these branches.
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -14,7 +14,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require verified email), B35 (`format_html`), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14.
+- **Fix first (P1):** B1 (close self sign-up or require verified email), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14.
 
 ## Map
 
@@ -44,7 +44,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 | publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                          |
 | site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                       |
 | discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                                                          |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting), B35 (bug)                                                                  |
+| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                                                             |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -58,15 +58,15 @@ Self-service email/password sign-up is open, and email verification is "optional
   Evidence: bjorn-reveng-ai:reveng_ai/settings/base.py:111-112, bjorn-reveng-ai:reveng_ai/urls.py:15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446, bjorn-reveng-ai:reveng_ai/site/templates/account/login.html:8-10
   Settle: proven — in the test client, POST to `/u/signup/` with `victim@example.com` returns 302, creates a user with that email and an unverified `EmailAddress`, signs it in, and `GET /files/<private session file>` passes the access check (200; S3 mocked, anonymous request 403). Close sign-up (adapter `is_open_for_signup=False`) or require a verified email for the participant grant.
 
-### B35 · bug · platform, events, event-registration · open
+### B35 · bug · platform, events, event-registration · fixed
 
-Three admin columns build links by interpolating staff-entered text into `mark_safe` without escaping it: the event changelist's venue link (`Place.__str__` → name and city), the dashboard row's event link (`Event.__str__` → title), and the registration changelist's event link. A staff user allowed to change events can therefore store script in an event or venue and run it in a superuser's admin session (dashboard and changelists).
+Three admin columns built links by interpolating staff-entered text into `mark_safe` without escaping it: the event changelist's venue link (`Place.__str__` → name and city), the dashboard row's event link (`Event.__str__` → title), and the registration changelist's event link. A staff user allowed to change events could therefore store script in an event or venue and run it in a superuser's admin session. All three now use `django.utils.html.format_html`.
 
-- `mark_safe(f'…{obj.place}…')` in `EventAdmin.location_display`.
-- `mark_safe(f'…{event.title}…')` in `_upcoming_events_table`.
-- `mark_safe(f'…{obj.event}…')` in `RegistrationAdmin.event_link`.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:226-228, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:52-55, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:81-84
-  Settle: proven — an event titled `<script>alert("xss")</script>` and a venue named the same render raw in the event changelist, the dashboard and the registration changelist. Use `django.utils.html.format_html` (which escapes arguments) for all three.
+- `format_html` in `EventAdmin.location_display`.
+- `format_html` in `_upcoming_events_table`.
+- `format_html` in `RegistrationAdmin.event_link`.
+  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:228, bjorn-reveng-ai:reveng_ai/site/admin/dashboard.py:55, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:78
+  Settle: fixed — `test_event_venue_registration_and_dashboard_links_escape_html` renders all three pages with a `<script>` title/venue and asserts raw markup is absent while the links remain.
 
 ### B29 · bug · discoverability · fixed
 
