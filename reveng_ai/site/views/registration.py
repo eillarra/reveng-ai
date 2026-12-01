@@ -1,12 +1,15 @@
 """Registration views."""
 
+import logging
 from typing import Any
 from uuid import UUID
 
 from django.core import signing
+from django.core.cache import cache
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.text import slugify
 from django.views import View
 from ical.calendar import Calendar
@@ -19,6 +22,60 @@ from reveng_ai.services.email import send_registration_confirmation
 from reveng_ai.site.forms import RegistrationForm
 
 from .base import WebView
+
+
+RESEND_COOLDOWN_SECONDS = 300
+
+logger = logging.getLogger(__name__)
+
+
+def _release_resend_throttle(cache_key: str) -> None:
+    """Clear the resend cooldown after a failed send so the user can retry.
+
+    :param cache_key: The cooldown cache key.
+    """
+    try:
+        cache.delete(cache_key)
+    except Exception:
+        logger.warning("Could not release resend throttle for %s", cache_key, exc_info=True)
+
+
+def _registration_success_url(registration: Registration, *, throttled: bool = False) -> str:
+    """Build the registration success URL.
+
+    :param registration: The registration shown on the success page.
+    :param throttled: Whether a resend was suppressed by the cooldown.
+    :returns: Success-page URL, optionally marked as a throttled resend.
+    """
+    url = reverse("registration_success", kwargs={"uuid": registration.uuid})
+    return f"{url}?resent=0" if throttled else url
+
+
+def _send_confirmation_email(registration: Registration, request: HttpRequest) -> bool:
+    """Send a confirmation email unless the registration is in a resend cooldown.
+
+    A throttled request is a no-op. Failures to reach the cache fail open, so
+    the email is still sent when the throttle backend is unavailable.
+
+    :param registration: The registration to confirm.
+    :param request: The current HTTP request, used to build absolute URLs.
+    :returns: True when an email was sent, False when it was throttled.
+    """
+    cache_key = f"registration-resend:{registration.uuid}"
+
+    try:
+        if not cache.add(cache_key, True, timeout=RESEND_COOLDOWN_SECONDS):
+            return False
+    except Exception:
+        logger.warning("Resend throttle unavailable for registration %s", registration.uuid, exc_info=True)
+
+    try:
+        send_registration_confirmation(registration, request)
+    except Exception:
+        _release_resend_throttle(cache_key)
+        raise
+
+    return True
 
 
 class RegistrationCreateView(WebView):
@@ -78,12 +135,12 @@ class RegistrationCreateView(WebView):
             # between the form validation and the DB write.
             existing = event.registrations.filter(email=form.cleaned_data["email"]).first()
             if existing:
-                send_registration_confirmation(existing, request)
-                return redirect("registration_success", uuid=existing.uuid)
+                sent = _send_confirmation_email(existing, request)
+                return redirect(_registration_success_url(existing, throttled=not sent))
             raise
 
-        send_registration_confirmation(registration, request)
-        return redirect("registration_success", uuid=registration.uuid)
+        sent = _send_confirmation_email(registration, request)
+        return redirect(_registration_success_url(registration, throttled=not sent))
 
 
 class RegistrationSuccessView(WebView):
@@ -95,7 +152,13 @@ class RegistrationSuccessView(WebView):
 
     def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         registration = get_object_or_404(Registration.objects.select_related("event"), uuid=uuid)
-        return self.render(request, {"registration": registration})
+        return self.render(
+            request,
+            {
+                "registration": registration,
+                "resend_throttled": request.GET.get("resent") == "0",
+            },
+        )
 
 
 class ResendConfirmationView(WebView):
@@ -104,21 +167,21 @@ class ResendConfirmationView(WebView):
     The token is generated in ``RegistrationForm.clean_email`` when a duplicate
     is detected, and embedded as a query-string parameter in the error message
     link.  It encodes the registration UUID and expires after one hour.
+    Sends are throttled per registration through the cache.
     """
 
     def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
-        event_uuid = uuid
         token = request.GET.get("t", "")
         try:
             registration_uuid = signing.loads(token, salt=RESEND_CONFIRMATION_SALT, max_age=3600)
         except signing.BadSignature:
-            return redirect("registration_create", uuid=event_uuid)
+            return redirect("registration_create", uuid=uuid)
 
         registration = get_object_or_404(
-            Registration.objects.select_related("event"), uuid=registration_uuid, event__uuid=event_uuid
+            Registration.objects.select_related("event"), uuid=registration_uuid, event__uuid=uuid
         )
-        send_registration_confirmation(registration, request)
-        return redirect("registration_success", uuid=registration.uuid)
+        sent = _send_confirmation_email(registration, request)
+        return redirect(_registration_success_url(registration, throttled=not sent))
 
 
 class RegistrationManageView(WebView):

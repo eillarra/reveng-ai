@@ -5,7 +5,11 @@
 
 <div class="alert alert-success">
   <p>Thank you, <strong>{{ registration.name }}</strong>!</p>
+  {% if resend_throttled %}
+  <p>A confirmation email was sent recently. Check your inbox, or try again in a few minutes.</p>
+  {% else %}
   <p>{{ contents.registration.success_message|default:"We have sent a confirmation email with a link you can use to update or cancel your registration." }}</p>
+  {% endif %}
 </div>
 
 {% if registration.event %}

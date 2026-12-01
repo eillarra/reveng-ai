@@ -47,7 +47,7 @@ Required sessions SHALL be assigned automatically and shown as checked, disabled
 
 ### Requirement: One registration per email per event
 
-The system SHALL reject a second registration for the same event with the same email (case-insensitive) with "This email address is already registered for this event." and offer a link that re-sends the confirmation email for the existing registration. The resend link SHALL be valid for 1 hour; an invalid or expired link returns the visitor to the registration form.
+The system SHALL reject a second registration for the same event with the same email (case-insensitive) with "This email address is already registered for this event." and offer a link that re-sends the confirmation email for the existing registration. The resend link SHALL be valid for 1 hour; an invalid or expired link returns the visitor to the registration form. A repeated request within 5 minutes SHALL NOT send another email.
 
 #### Scenario: Duplicate email
 
@@ -57,7 +57,12 @@ The system SHALL reject a second registration for the same event with the same e
 #### Scenario: Concurrent duplicate submission
 
 - **WHEN** two identical submissions race and the second hits the uniqueness rule at save time
-- **THEN** the confirmation for the existing registration is re-sent and the visitor is redirected to its success page
+- **THEN** the confirmation for the existing registration is re-sent unless one was sent in the last 5 minutes, and the visitor is redirected to its success page
+
+#### Scenario: Resend within the cooldown
+
+- **WHEN** a visitor follows the resend link twice within 5 minutes
+- **THEN** only the first request sends an email and the success page says a confirmation was sent recently
 
 ### Requirement: Participant limit and waiting list
 

@@ -5,12 +5,14 @@ from unittest.mock import patch
 
 import pytest
 from django.core import mail, signing
+from django.core.cache import cache
 from django.db import IntegrityError
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from reveng_ai.models import Registration, Session
+from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT
 from tests import EventFactory, RegistrationFactory, SessionFactory
 
 
@@ -212,7 +214,7 @@ class TestRegistrationFlow:
     def test_resend_confirmation_sends_email_for_valid_token(self):
         registration = RegistrationFactory.create(is_confirmed=False)
         client = Client()
-        token = signing.dumps(str(registration.uuid), salt="resend-confirmation")
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
 
         with patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation:
             response = client.get(
@@ -223,6 +225,95 @@ class TestRegistrationFlow:
         assert response.status_code == 302
         assert response.url == reverse("registration_success", kwargs={"uuid": registration.uuid})
         send_confirmation.assert_called_once_with(registration, response.wsgi_request)
+
+    def test_resend_confirmation_is_throttled(self, settings):
+        settings.CACHES = {
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "resend-throttle-test",
+            }
+        }
+        cache.clear()
+        registration = RegistrationFactory.create()
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+        url = reverse("registration_resend", kwargs={"uuid": registration.event.uuid})
+
+        with patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation:
+            first = client.get(url, {"t": token})
+            second = client.get(url, {"t": token})
+
+        assert send_confirmation.call_count == 1
+        assert first.status_code == 302
+        assert "resent=0" in second.url
+        assert b"sent recently" in client.get(second.url).content
+
+    def test_resend_throttle_is_per_registration(self, settings):
+        settings.CACHES = {
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "resend-throttle-scope-test",
+            }
+        }
+        cache.clear()
+        first_registration = RegistrationFactory.create()
+        second_registration = RegistrationFactory.create()
+        client = Client()
+
+        with patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation:
+            for registration in (first_registration, second_registration):
+                token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+                client.get(reverse("registration_resend", kwargs={"uuid": registration.event.uuid}), {"t": token})
+
+        assert send_confirmation.call_count == 2
+
+    def test_resend_confirmation_fails_open_when_cache_is_unavailable(self):
+        registration = RegistrationFactory.create()
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+        url = reverse("registration_resend", kwargs={"uuid": registration.event.uuid})
+
+        with (
+            patch("reveng_ai.site.views.registration.cache.add", side_effect=RuntimeError("cache down")),
+            patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation,
+        ):
+            response = client.get(url, {"t": token})
+
+        assert response.status_code == 302
+        send_confirmation.assert_called_once()
+
+    def test_resend_confirmation_releases_throttle_when_send_fails(self, settings):
+        settings.CACHES = {
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "resend-release-test",
+            }
+        }
+        cache.clear()
+        registration = RegistrationFactory.create()
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+        url = reverse("registration_resend", kwargs={"uuid": registration.event.uuid})
+
+        with patch(
+            "reveng_ai.site.views.registration.send_registration_confirmation",
+            side_effect=[RuntimeError("smtp down"), None],
+        ) as send_confirmation:
+            with pytest.raises(RuntimeError):
+                client.get(url, {"t": token})
+            client.get(url, {"t": token})
+
+        assert send_confirmation.call_count == 2
+
+    def test_resend_confirmation_rejects_token_for_other_event(self):
+        registration = RegistrationFactory.create()
+        other_event = EventFactory.create()
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+
+        response = client.get(reverse("registration_resend", kwargs={"uuid": other_event.uuid}), {"t": token})
+
+        assert response.status_code == 404
 
 
 @pytest.mark.django_db
