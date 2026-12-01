@@ -5,7 +5,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 25 open findings: 4 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B6, B7, B8, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
+- 23 open findings: 2 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B4, B5, B6, B7, B8, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -14,7 +14,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B1 (close self sign-up or require verified email), B4 (shorten the browser cache lifetime for public files), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B5 + B11, B9, B14.
+- **Fix first (P1):** B1 (close self sign-up or require verified email), B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B11, B9, B14.
 
 ## Map
 
@@ -33,18 +33,18 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 
 ## Capabilities
 
-| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                                        |
-| ------------------ | ---- | ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                                                 |
-| event-registration | 13   | partial      | tested | B5 (bug), B9 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap), B35 (bug) |
-| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                             |
-| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B4 (bug), B23 (dead), B26 (gap), B34 (gap)                                                             |
-| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                                       |
-| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                                                         |
-| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                          |
-| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                                       |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                                                          |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                                                             |
+| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                              |
+| ------------------ | ---- | ------------ | ------ | --------------------------------------------------------------------------------------------------------------------- |
+| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                                       |
+| event-registration | 13   | partial      | tested | B9 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap), B35 (bug) |
+| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                   |
+| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B23 (dead), B26 (gap), B34 (gap)                                                             |
+| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                             |
+| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                                               |
+| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                |
+| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                             |
+| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                                                |
+| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                                                   |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -70,13 +70,9 @@ The JSON-LD filter escapes `<`, `>` and `&` before marking the graph safe.
 
 Post pages filter linked videos on `video__is_public` and label unlabelled attachments with the filename.
 
-### B4 · bug · file-access · open
+### B4 · bug · file-access · fixed @68084f0
 
-Public files are still sent with a 1-year cache lifetime, so after staff make a file private, browsers keep serving the cached copy for up to a year. The site page cache no longer stores file bodies: S3 responses are streamed and public files are marked `private`, so the middleware skips them.
-
-- Browser copy survives a public→private flip.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/views/files.py:156-160, bjorn-reveng-ai:reveng_ai/site/views/files.py:131-142
-  Settle: shorten the public max-age (or version file URLs) so a public→private flip takes effect.
+Public files carry `Cache-Control: private, max-age=3600`, so a public→private flip takes effect within the hour.
 
 ### B34 · gap · file-access, event-documents · open
 
@@ -121,11 +117,9 @@ The calendar download mishandles three edge cases.
   Evidence: bjorn-reveng-ai:reveng_ai/site/views/registration.py:198-230, bjorn-reveng-ai:reveng_ai/site/views/registration.py:209-223, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:31-47, bjorn-reveng-ai:reveng_ai/site/templates/registration/manage.html:7-14
   Settle: proven — register for a session-less event and open the .ics (200, no `VEVENT`); a `Registration` with `event=None` raises `AttributeError` on the calendar URL (500); two downloads of the same registration return different `UID`s. Fall back to the event dates, guard the null event, and pass a stable `uid` (e.g. `<event uuid>-<session pk>`).
 
-### B5 · bug · event-registration · open
+### B5 · bug · event-registration · fixed @0fda7a4
 
-When a waitlisted registrant is promoted to a spot, nobody tells them. The manage page promises "We will notify you if a spot becomes available."
-Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:302-319, bjorn-reveng-ai:reveng_ai/site/templates/registration/manage.html:16-19
-Settle: Cancel a spot holder while someone is waitlisted and check the outbox. Send the promotion email from `promote_from_waitlist` (or from the deletion path) so the manage page's promise holds.
+Promotion queues an email to the registrant with the manage link.
 
 ### B11 · gap · event-registration · open
 
