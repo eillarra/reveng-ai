@@ -67,9 +67,11 @@ class TestPostViews:
     def test_post_detail_hides_private_videos_and_uses_file_basename(self, client):
         post = PostFactory.create(is_published=True, published_at=timezone.now())
         content_type = ContentType.objects.get_for_model(post)
-        public_video = VideoFactory.create(title="Public Video", is_public=True)
+        public_video = VideoFactory.create(title="Alpha Video", is_public=True)
+        second_public_video = VideoFactory.create(title="Beta Video", is_public=True)
         private_video = VideoFactory.create(title="Private Video", is_public=False)
-        RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=public_video)
+        RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=public_video, position=1)
+        RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=second_public_video, position=2)
         RelatedVideo.objects.create(content_type=content_type, object_id=post.pk, video=private_video)
         File.objects.create(
             content_type=content_type,
@@ -81,8 +83,9 @@ class TestPostViews:
 
         response = client.get(post.get_absolute_url())
 
+        assert response.status_code == 200
         content = response.content.decode()
-        assert "Public Video" in content
+        assert content.index("Alpha Video") < content.index("Beta Video")
         assert "Private Video" not in content
         assert ">report-abc.pdf</a>" in content
         assert ">12/34/report-abc.pdf</a>" not in content

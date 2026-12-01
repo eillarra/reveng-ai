@@ -197,7 +197,7 @@ Session times and registration timestamps were formatted with `strftime` on stor
 
 The event admin form defines `fee_currency`, but it was not in any fieldset. The field is part of the form, so the browser never sent it and the form saved "EUR" every time. It is now in the Fees fieldset.
 Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:66, bjorn-reveng-ai:reveng_ai/site/admin/events.py:101-114, bjorn-reveng-ai:reveng_ai/site/admin/events.py:185
-Settle: fixed — the rendered change form exposes `fee_currency` and `test_event_form_persists_fee_currency` round-trips USD.
+Settle: fixed — the rendered change form exposes `fee_currency` and `test_form_packs_the_submitted_currency` round-trips USD.
 
 ### B36 · bug · discoverability · fixed
 

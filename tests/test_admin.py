@@ -47,28 +47,8 @@ class TestAdminSmoke:
 
         response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/change/")
 
+        assert response.status_code == 200
         assert b'name="fee_currency"' in response.content
-
-    def test_event_form_persists_fee_currency(self):
-        event = EventFactory.create()
-        form = EventForm(
-            data={
-                "type": event.type,
-                "title": event.title,
-                "start_date": event.start_date.isoformat(),
-                "end_date": event.end_date.isoformat(),
-                "max_participants": event.max_participants,
-                "fee_regular": 50,
-                "fee_student": 25,
-                "fee_currency": "USD",
-            },
-            instance=event,
-        )
-
-        assert form.is_valid(), form.errors
-        saved = form.save()
-
-        assert saved.fees.currency == "USD"
 
     def test_dashboard_counts_events_by_end_date(self):
         today = timezone.localdate()
@@ -277,6 +257,33 @@ class TestAdminSmoke:
 
         assert 'title="True"' in status_near(still_open.title)
         assert 'title="False"' in status_near(closed_by_end_date.title)
+
+
+@pytest.mark.django_db
+class TestEventForm:
+    """Tests for the admin event form's fee packing."""
+
+    def test_form_packs_the_submitted_currency(self):
+        event = EventFactory.create()
+        form = EventForm(
+            data={
+                "type": event.type,
+                "title": event.title,
+                "start_date": event.start_date.isoformat(),
+                "end_date": event.end_date.isoformat(),
+                "max_participants": event.max_participants,
+                "fee_regular": 50,
+                "fee_student": 25,
+                "fee_currency": "USD",
+            },
+            instance=event,
+        )
+
+        assert form.is_valid(), form.errors
+        form.save()
+        event.refresh_from_db()
+
+        assert event.fees.currency == "USD"
 
 
 @pytest.mark.django_db
