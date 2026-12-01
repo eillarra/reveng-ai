@@ -21,6 +21,7 @@ from reveng_ai.models.event_registrations import (
 )
 from reveng_ai.site.admin.events import EventAdmin
 from reveng_ai.site.forms import RegistrationForm
+from reveng_ai.site.schemas.events import EventSchema
 from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory, UserFactory
 
 
@@ -672,6 +673,17 @@ class TestEventViews:
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
         assert b"application/ld+json" in response.content
         assert b"Demo Day" in response.content
+
+    def test_event_detail_schema_uses_workshop_type(self):
+        event = EventFactory.create(type=Event.Type.WORKSHOP)
+
+        graph = EventSchema(RequestFactory().get("/"), event).to_graph()
+
+        assert graph["@graph"][0]["@type"] == "EducationEvent"
+        assert EventSchema(RequestFactory().get("/"), event).to_stub()["@type"] == "Event"
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+        assert b'"@type": "EducationEvent"' in response.content
 
     def test_event_detail_shows_sessions(self):
         event = EventFactory.create()

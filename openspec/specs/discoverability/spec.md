@@ -10,8 +10,6 @@ Makes the public site understandable to search engines and AI agents through str
 
 Public pages SHALL embed schema.org JSON-LD. The homepage describes the website and the organisation; the events page is a collection page with breadcrumb and an item list of upcoming and past events; an event page describes the event with a stable identifier, breadcrumb, dates, location, description (summary, else first 200 characters of the description), price offer when not free, and its non-private sessions as parts. Workshops are typed as education events.
 
-Currently violated: baseline B37.
-
 #### Scenario: Private sessions omitted
 
 - **WHEN** an event has one required and one private session

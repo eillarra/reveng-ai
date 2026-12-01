@@ -37,7 +37,11 @@ class EventSchema(BaseSchemaSerializer):
         :returns: Complete JSON-LD object with @context and @graph.
         """
         event_node = self.event.to_schema_org()
-        event_node.update(self.to_stub())
+        stub = self.to_stub()
+        # ``to_schema_org`` carries the type-specific @type; the stub is only
+        # used for the stable identifiers on the detail page.
+        stub.pop("@type", None)
+        event_node.update(stub)
 
         if not self.event.is_external:
             event_node["organizer"] = self.get_organization_stub()
