@@ -119,11 +119,9 @@ class EventDetailView(WebView):
         except signing.BadSignature:
             return None
 
-        return (
-            Registration.objects.filter(uuid=registration_uuid, event=event, is_confirmed=True, has_spot=True)
-            .prefetch_related("sessions")
-            .first()
-        )
+        return Registration.objects.filter(
+            uuid=registration_uuid, event=event, is_confirmed=True, has_spot=True
+        ).first()
 
     @staticmethod
     def _registration_file_url(file_uuid: str, registration_uuid: str) -> str:
