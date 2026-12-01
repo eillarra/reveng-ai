@@ -5,7 +5,7 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 ## Summary
 
 - 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 23 open findings: 2 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B4, B5, B6, B7, B8, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
+- 22 open findings: 1 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B3, B4, B5, B6, B7, B8, B9, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
@@ -33,18 +33,18 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 
 ## Capabilities
 
-| Capability         | Reqs | Completeness | Tests  | Findings                                                                                                              |
-| ------------------ | ---- | ------------ | ------ | --------------------------------------------------------------------------------------------------------------------- |
-| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                                       |
-| event-registration | 13   | partial      | tested | B9 (bug), B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap), B35 (bug) |
-| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                                                   |
-| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B23 (dead), B26 (gap), B34 (gap)                                                             |
-| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                                             |
-| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                                               |
-| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                                                |
-| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                                             |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                                                |
-| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                                                   |
+| Capability         | Reqs | Completeness | Tests  | Findings                                                                                         |
+| ------------------ | ---- | ------------ | ------ | ------------------------------------------------------------------------------------------------ |
+| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                  |
+| event-registration | 13   | partial      | tested | B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap) |
+| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                              |
+| file-access        | 6    | partial      | tested | B1 (bug), B2 (question), B23 (dead), B26 (gap), B34 (gap)                                        |
+| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                        |
+| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                          |
+| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                           |
+| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                        |
+| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                           |
+| platform           | 4    | complete     | thin   | B1 (bug), B2 (question), B33 (drift, cross-cutting)                                              |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -130,11 +130,9 @@ Waitlisted registrants are only promoted when a spot holder is deleted. If staff
   Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:302-319, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:84-91, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:66, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:69
   Settle: Raise the limit on a full event with a waitlist and check `has_spot`. Call promotion when `max_participants` grows and add an admin promote action.
 
-### B9 · bug · event-registration · open
+### B9 · bug · event-registration · fixed @4ef4922
 
-The capacity check runs at save time with no lock or transaction (`is_full` count, then insert). Two registrations submitted together for the last spot can both get a spot and exceed `max_participants`. Promotion has the same read-then-write pattern.
-Evidence: bjorn-reveng-ai:reveng_ai/models/event_registrations.py:80-82, bjorn-reveng-ai:reveng_ai/models/events.py:310-317
-Settle: Run concurrent submissions against a 1-spot event, or accept the risk given expected traffic.
+Capacity and promotion re-read the event under `select_for_update()`.
 
 ### B14 · gap · event-registration · open
 
