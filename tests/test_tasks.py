@@ -74,7 +74,7 @@ class TestExpireUnconfirmedRegistrations:
         assert Registration.objects.count() == 1
         assert Registration.objects.filter(pk=reg_recent.pk).exists()
 
-    def test_promotes_waitlisted_when_spot_holder_expires(self):
+    def test_promotes_waitlisted_when_spot_holder_expires(self, django_capture_on_commit_callbacks):
         event = EventFactory.create(max_participants=1)
         spot_holder = RegistrationFactory.create(event=event, is_confirmed=False)
         waitlisted = RegistrationFactory.create(event=event, is_confirmed=True)
@@ -83,7 +83,9 @@ class TestExpireUnconfirmedRegistrations:
         assert waitlisted.has_spot is False
 
         _make_old(spot_holder)
-        expire_unconfirmed_registrations()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            expire_unconfirmed_registrations()
 
         waitlisted.refresh_from_db()
         assert waitlisted.has_spot is True

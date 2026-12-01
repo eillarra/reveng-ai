@@ -4,10 +4,11 @@ import logging
 import secrets
 import string
 from datetime import date
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 from pydantic import BaseModel as PydanticModel
@@ -304,28 +305,25 @@ class Event(BaseModel):
         """Promote the earliest waitlisted registration to a confirmed spot.
 
         Called when a registration with a spot is deleted and the event
-        is no longer full.
+        is no longer full. The event row is locked and re-read so competing
+        promotions cannot hand out the same spot.
 
         :returns: The promoted Registration, or None if no one is waiting.
         """
-        if self.is_full:
-            return None
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=self.pk)
 
-        waitlisted = self.registrations.filter(has_spot=False).order_by("created_at").first()
+            if event.is_full:
+                return None
 
-        if waitlisted:
-            waitlisted.has_spot = True
-            waitlisted.save(update_fields=["has_spot", "updated_at"])
-            # Local import: tasks import models, so a module-level import would cycle.
-            from reveng_ai.tasks.registrations import send_promotion_email_task
+            waitlisted = event.registrations.filter(has_spot=False).order_by("created_at").first()
 
-            try:
-                send_promotion_email_task(waitlisted.pk)
-            except Exception:
-                # The spot is already committed; a queue outage must not fail the delete.
-                logger.exception("Failed to queue promotion email for registration %s", waitlisted.pk)
+            if waitlisted:
+                waitlisted.has_spot = True
+                waitlisted.save(update_fields=["has_spot", "updated_at"])
+                transaction.on_commit(partial(_queue_promotion_email, waitlisted.pk))
 
-        return waitlisted
+            return waitlisted
 
     def to_schema_org(self) -> dict[str, Any]:
         """Serialize to a schema.org Event object for JSON-LD.
@@ -370,6 +368,20 @@ class Event(BaseModel):
             data["hasPart"] = [session.to_schema_org() for session in sessions]
 
         return data
+
+
+def _queue_promotion_email(registration_id: int) -> None:
+    """Queue the promotion email without failing the promotion on a queue outage.
+
+    :param registration_id: Primary key of the promoted registration.
+    """
+    # Local import: tasks import models, so a module-level import would cycle.
+    from reveng_ai.tasks.registrations import send_promotion_email_task
+
+    try:
+        send_promotion_email_task(registration_id)
+    except Exception:
+        logger.exception("Failed to queue promotion email for registration %s", registration_id)
 
 
 class Session(BaseModel):

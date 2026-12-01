@@ -66,8 +66,6 @@ The system SHALL reject a second registration for the same event with the same e
 
 When an event has a participant limit, a new registration SHALL get a spot while fewer registrations than the limit hold spots, and SHALL otherwise be placed on the waiting list. Unconfirmed registrations hold spots until they expire. Waitlisted registrants see "You are currently on the waiting list. We will notify you if a spot becomes available." on their manage page.
 
-Currently violated: baseline B9.
-
 #### Scenario: Event full
 
 - **WHEN** the limit is 20, 20 registrations hold spots and someone registers

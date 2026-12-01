@@ -13,7 +13,7 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
-from reveng_ai.models import Event, FeeConfig, File, Session
+from reveng_ai.models import Event, FeeConfig, File, Registration, Session
 from reveng_ai.models.event_registrations import (
     EVENT_REGISTRATION_ACCESS_SALT,
     REGISTRATION_FILE_ACCESS_SALT,
@@ -338,6 +338,16 @@ class TestCapacityAndWaitlist:
         assert second.has_spot is False
         assert second.is_waitlisted is True
 
+    def test_waitlist_uses_locked_event_not_stale_instance(self):
+        event = EventFactory.create(max_participants=1)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        event.max_participants = 10  # stale in-memory value; DB is still full
+
+        late = Registration(event=event, name="Late", email="late@example.com", affiliation="Example")
+        late.save()
+
+        assert late.has_spot is False
+
     def test_no_waitlist_when_unlimited(self):
         event = EventFactory.create(max_participants=0)
         reg = RegistrationFactory.create(event=event, is_confirmed=True)
@@ -379,6 +389,17 @@ class TestCapacityAndWaitlist:
         assert waitlisted.has_spot is False
         result = event.promote_from_waitlist()
         assert result is None
+
+    def test_promotion_uses_locked_event_not_stale_instance(self):
+        event = EventFactory.create(max_participants=1)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        waitlisted = RegistrationFactory.create(event=event, is_confirmed=True)
+        event.max_participants = 10  # stale; DB is still full
+
+        assert event.promote_from_waitlist() is None
+
+        waitlisted.refresh_from_db()
+        assert waitlisted.has_spot is False
 
     def test_no_promotion_when_no_waitlist(self):
         event = EventFactory.create(max_participants=5)

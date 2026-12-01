@@ -4,14 +4,14 @@ from functools import cached_property
 from typing import Any, Literal
 
 from django.core import signing
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
 from django.urls import reverse
 from pydantic import BaseModel as PydanticModel
 
 from .base import BaseModel
-from .events import Session
+from .events import Event, Session
 
 
 Diet = Literal["normal", "vegetarian", "vegan"]
@@ -84,20 +84,34 @@ class Registration(BaseModel):
     def save(self, **kwargs: object) -> None:
         """Save the registration, auto-setting waiting list status.
 
-        On creation, if the event is full the registration is automatically
-        waitlisted.
+        On creation the event row is locked and re-read, so two submissions for
+        the last spot cannot both see it as free.
         """
-        if self._state.adding and self.event and self.event.is_full:
-            self.has_spot = False
+        if self._state.adding and self.event_id:
+            with transaction.atomic():
+                event = Event.objects.select_for_update().get(pk=self.event_id)
+                self.event = event
+                if event.is_full:
+                    self.has_spot = False
+                super().save(**kwargs)
+            return
+
         super().save(**kwargs)
 
     def delete(self, **kwargs: object) -> tuple[int, dict[str, int]]:
-        """Delete the registration and promote from waitlist if needed."""
-        event = self.event
-        had_spot = self.has_spot
-        result = super().delete(**kwargs)
-        if event and had_spot:
+        """Delete the registration and promote from waitlist if needed.
+
+        The event row is locked before the delete so a concurrent submission or
+        promotion cannot interleave between freeing the spot and filling it.
+        """
+        if self.event_id is None or not self.has_spot:
+            return super().delete(**kwargs)
+
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=self.event_id)
+            result = super().delete(**kwargs)
             event.promote_from_waitlist()
+
         return result
 
     def get_manage_url(self) -> str:
