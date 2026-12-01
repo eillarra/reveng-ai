@@ -1,8 +1,24 @@
 """Shared fixtures for RevEngAI tests."""
 
+import importlib
+
 import pytest
+from django.apps import apps
+from django.contrib.sites.models import Site
 
 from tests._factories import EmailTemplateFactory
+
+
+site_migration = importlib.import_module("reveng_ai.migrations.0011_seed_site")
+
+
+@pytest.fixture
+def seeded_site(db):
+    """Apply the site-seed migration that ``DisableMigrations`` skips in tests."""
+    site_migration.seed_site(apps, None)
+    Site.objects.clear_cache()
+    yield
+    Site.objects.clear_cache()
 
 
 @pytest.fixture

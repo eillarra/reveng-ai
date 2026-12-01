@@ -92,6 +92,12 @@ class TestLlmsTxt:
         assert response.status_code == 200
         assert response.headers["Content-Type"].startswith("text/plain")
 
+    def test_llms_txt_uses_seeded_site_name(self, client, seeded_site):
+        """Use the seeded Django Site name as the document heading."""
+        response = client.get(reverse("llms_txt"))
+
+        assert response.content.startswith(b"# RevEngAI")
+
     def test_llms_txt_lists_public_for_agents_endpoints(self, client):
         """Include homepage and events pages in the generated index."""
         response = client.get(reverse("llms_txt"))

@@ -58,7 +58,7 @@ The system SHALL serve `/llms.txt` as plain text listing the site's public, agen
 
 The system SHALL serve a sitemap index at `/sitemap.xml` with sections for static pages and events (every event, weekly change frequency, last modified from its last update), and SHALL serve crawler rules at `/robots.txt` disallowing the admin and account areas and pointing to the sitemap.
 
-Currently violated: baseline B18, B36.
+Currently violated: baseline B18.
 
 #### Scenario: Event in sitemap
 

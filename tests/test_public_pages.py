@@ -1,6 +1,7 @@
 """Tests for public blog, publication, schema, and sitemap behavior."""
 
 import pytest
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.test import RequestFactory
 from django.urls import reverse
@@ -224,7 +225,7 @@ class TestSitemapBehavior:
         assert sitemap.location(event) == event.get_absolute_url()
         assert sitemap.lastmod(event) == event.updated_at
 
-    def test_sitemap_endpoints_render(self, client):
+    def test_sitemap_endpoints_render(self, client, seeded_site):
         EventFactory.create()
 
         index_response = client.get(reverse("django.contrib.sitemaps.views.index"))
@@ -233,4 +234,4 @@ class TestSitemapBehavior:
         assert index_response.status_code == 200
         assert section_response.status_code == 200
         assert b"sitemap-pages.xml" in index_response.content
-        assert b"<loc>http://example.com/</loc>" in section_response.content
+        assert f"<loc>{settings.SITE_URL}/</loc>".encode() in section_response.content

@@ -4,11 +4,15 @@ import importlib
 
 import pytest
 from django.apps import apps
+from django.conf import settings
+from django.contrib.sites.models import Site
+from django.test import override_settings
 
 from reveng_ai.models import EmailTemplate
 
 
 seed_migration = importlib.import_module("reveng_ai.migrations.0010_seed_documents_available_template")
+site_migration = importlib.import_module("reveng_ai.migrations.0011_seed_site")
 CODE = "registration.documents_available"
 
 
@@ -39,3 +43,33 @@ class TestDocumentsAvailableTemplateSeed:
         seed_migration.unseed_documents_available_template(apps, None)
 
         assert EmailTemplate.objects.filter(code=CODE).exists()
+
+
+@pytest.mark.django_db
+class TestSiteSeed:
+    """Tests for the django_site data migration."""
+
+    @pytest.mark.parametrize(
+        ("site_url", "site_id", "expected_domain"),
+        [
+            ("https://reveng-ai.ugent.be", 1, "reveng-ai.ugent.be"),
+            ("http://localhost:8000", 2, "localhost:8000"),
+        ],
+    )
+    def test_forward_updates_site(self, site_url, site_id, expected_domain):
+        Site.objects.update_or_create(pk=site_id, defaults={"domain": f"old-{site_id}.example", "name": "Old Site"})
+
+        with override_settings(SITE_URL=site_url, SITE_ID=site_id):
+            site_migration.seed_site(apps, None)
+
+        site = Site.objects.get(pk=site_id)
+        assert site.domain == expected_domain
+        assert site.name == "RevEngAI"
+
+    def test_forward_is_idempotent(self):
+        site_migration.seed_site(apps, None)
+        site_migration.seed_site(apps, None)
+
+        site = Site.objects.get(pk=settings.SITE_ID)
+        assert site.name == "RevEngAI"
+        assert Site.objects.filter(pk=settings.SITE_ID).count() == 1
