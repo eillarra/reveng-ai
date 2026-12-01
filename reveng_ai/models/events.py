@@ -216,9 +216,7 @@ class Event(BaseModel):
         :returns: True if ``is_open`` is set, the event has not ended, and the
             deadline has not passed.
         """
-        if not self.is_open:
-            return False
-        if self.is_past:
+        if not self.is_open or self.is_past:
             return False
         return self.registration_deadline is None or timezone.now() < self.registration_deadline
 
@@ -258,9 +256,7 @@ class Event(BaseModel):
 
         :returns: True if a limit is set and the spot count has reached it.
         """
-        if not self.has_participant_limit:
-            return False
-        return self.spot_count >= self.max_participants
+        return self.has_participant_limit and self.spot_count >= self.max_participants
 
     @property
     def available_spots(self) -> int | None:
@@ -459,4 +455,8 @@ class Session(BaseModel):
         }
 
     def get_inline_title(self) -> str:
-        return f"{self.start_at.time().strftime('%H:%M')} - {self.title}"
+        """Return the single-line label used by admin session inlines.
+
+        :returns: Brussels local start time and title, e.g. ``09:30 - Coffee``.
+        """
+        return f"{timezone.localtime(self.start_at).strftime('%H:%M')} - {self.title}"

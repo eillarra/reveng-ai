@@ -3,6 +3,7 @@
 from django import forms
 from django.core import signing
 from django.urls import reverse
+from django.utils import timezone
 
 from reveng_ai.models import Event, Registration, Session
 from reveng_ai.models.event_registrations import DIET_CHOICES, RESEND_CONFIRMATION_SALT, DietaryRequirements
@@ -126,8 +127,8 @@ class RegistrationForm(forms.ModelForm):
         :param session: The Session instance.
         :returns: Label string with title and times.
         """
-        start = session.start_at.strftime("%H:%M")
-        end = session.end_at.strftime("%H:%M")
+        start = timezone.localtime(session.start_at).strftime("%H:%M")
+        end = timezone.localtime(session.end_at).strftime("%H:%M")
         return f"{session.title} ({start}–{end})"
 
     def _resolve_private_sessions(self) -> list[Session]:

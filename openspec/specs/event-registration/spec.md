@@ -40,8 +40,6 @@ The system SHALL require name, email and affiliation (max 200 characters each), 
 
 Required sessions SHALL be assigned automatically and shown as checked, disabled boxes; optional sessions are offered as checkboxes labelled with title and Brussels local start–end time; each private session gets its own invite-code field and is added only when the code matches exactly.
 
-Currently violated: baseline B7.
-
 #### Scenario: Optional and private sessions
 
 - **WHEN** a visitor selects one optional session and enters the correct code for one private session and a wrong code for another
@@ -158,7 +156,7 @@ Currently violated: baseline B27.
 
 Staff SHALL be able to download, per event, a registrations report (name, email, affiliation, status Confirmed / Waitlisted / Pending, dietary summary, registration time in Brussels local time, one Yes column per session), a sessions report (one sheet per session, named with its local start–end time) and a full report combining both; with no registrations, staff get "No registrations to export" instead of a file.
 
-Currently violated: baseline B7, B30.
+Currently violated: baseline B30.
 
 #### Scenario: Empty export
 

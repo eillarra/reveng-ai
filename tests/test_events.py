@@ -1,6 +1,6 @@
 """Tests for Event and Place models."""
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -455,6 +455,30 @@ class TestSessionModel:
     def test_session_str(self):
         session = SessionFactory.create(title="Advisory Board")
         assert str(session) == "Advisory Board"
+
+    @pytest.mark.parametrize(
+        ("start_at", "expected"),
+        [
+            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "09:00 - Coffee"),
+            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "10:00 - Coffee"),
+        ],
+    )
+    def test_inline_title_uses_brussels_time(self, start_at, expected):
+        session = SessionFactory.create(title="Coffee", start_at=start_at, end_at=start_at + timedelta(hours=1))
+
+        assert session.get_inline_title() == expected
+
+    @pytest.mark.parametrize(
+        ("start_at", "expected"),
+        [
+            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "Morning (09:00–11:00)"),
+            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "Morning (10:00–12:00)"),
+        ],
+    )
+    def test_session_label_uses_brussels_time(self, start_at, expected):
+        session = SessionFactory.create(title="Morning", start_at=start_at, end_at=start_at + timedelta(hours=2))
+
+        assert RegistrationForm._session_label(session) == expected
 
     def test_session_ordering(self):
         event = EventFactory.create()

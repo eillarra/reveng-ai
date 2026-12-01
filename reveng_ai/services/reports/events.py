@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from django.utils import timezone
+
 from reveng_ai.models import Event, Registration, Session
 from reveng_ai.services.excel import ExcelReport, ExcelSheet
 
@@ -49,7 +51,7 @@ def _registration_row(registration: Registration, session_names: list[str] | Non
         registration.affiliation,
         _status_label(registration),
         _dietary_summary(registration),
-        registration.created_at.strftime("%Y-%m-%d %H:%M"),
+        timezone.localtime(registration.created_at).strftime("%Y-%m-%d %H:%M"),
     ]
 
     if session_names is not None:
@@ -136,7 +138,9 @@ class EventSessionsReport(_EventReport):
             for reg in registrations
         ]
 
-        time_range = f"{session.start_at.strftime('%H:%M')}–{session.end_at.strftime('%H:%M')}"
+        start = timezone.localtime(session.start_at).strftime("%H:%M")
+        end = timezone.localtime(session.end_at).strftime("%H:%M")
+        time_range = f"{start}–{end}"
         sheet_name = f"{session.title} ({time_range})"
 
         return ExcelSheet(name=sheet_name, headers=headers, rows=rows)

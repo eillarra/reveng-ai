@@ -1,5 +1,6 @@
 """Tests for Excel report generation and admin exports."""
 
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import pytest
@@ -7,7 +8,7 @@ from django.test import Client
 from django.urls import reverse
 from openpyxl import load_workbook
 
-from reveng_ai.models import Session
+from reveng_ai.models import Registration, Session
 from reveng_ai.services.excel import ExcelSheet, build_workbook
 from reveng_ai.services.reports.events import EventFullReport, EventRegistrationsReport, EventSessionsReport
 from tests import EventFactory, RegistrationFactory, SessionFactory
@@ -121,6 +122,22 @@ class TestEventRegistrationsReport:
         sheets = EventRegistrationsReport(event).get_sheets()
         assert sheets[0].rows[0][4] == "Vegetarian, nut allergy"
 
+    @pytest.mark.parametrize(
+        ("created_at", "expected"),
+        [
+            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "2026-01-15 09:00"),
+            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "2026-07-15 10:00"),
+        ],
+    )
+    def test_registered_at_uses_brussels_time(self, created_at, expected):
+        event = EventFactory.create()
+        registration = RegistrationFactory.create(event=event)
+        Registration.objects.filter(pk=registration.pk).update(created_at=created_at)
+
+        sheets = EventRegistrationsReport(event).get_sheets()
+
+        assert sheets[0].rows[0][5] == expected
+
 
 @pytest.mark.django_db
 class TestEventSessionsReport:
@@ -147,6 +164,21 @@ class TestEventSessionsReport:
     def test_session_filename(self):
         event = EventFactory.create(title="Big Conference")
         assert EventSessionsReport(event).get_filename() == "big-conference-sessions"
+
+    @pytest.mark.parametrize(
+        ("start_at", "expected"),
+        [
+            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "Morning (09:00–11:00)"),
+            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "Morning (10:00–12:00)"),
+        ],
+    )
+    def test_session_sheet_name_uses_brussels_time(self, start_at, expected):
+        event = EventFactory.create()
+        SessionFactory.create(event=event, title="Morning", start_at=start_at, end_at=start_at + timedelta(hours=2))
+
+        sheets = EventSessionsReport(event).get_sheets()
+
+        assert sheets[0].name == expected
 
     def test_report_does_not_query_per_session(self, django_assert_num_queries):
         event = EventFactory.create()
