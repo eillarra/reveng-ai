@@ -54,6 +54,6 @@ class HomepageView(WebView):
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Display the homepage with the next upcoming event."""
-        today = timezone.now().date()
+        today = timezone.localdate()
         upcoming_event = Event.objects.filter(end_date__gte=today).order_by("start_date").first()
         return self.render(request, {"upcoming_event": upcoming_event})

@@ -48,7 +48,7 @@ class EventListView(WebView):
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Display upcoming and past events."""
-        today = timezone.now().date()
+        today = timezone.localdate()
         upcoming = Event.objects.filter(end_date__gte=today).order_by("start_date")
         past = Event.objects.filter(end_date__lt=today).order_by("-start_date")
         return self.render(

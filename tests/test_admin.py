@@ -2,11 +2,16 @@
 
 from datetime import date, timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.core import mail
+from django.test import RequestFactory
+from django.utils import timezone
 from openpyxl import load_workbook
 
+from reveng_ai.site.admin.dashboard import dashboard_callback
 from reveng_ai.site.admin.events import EventForm
 from tests import (
     EmailTemplateFactory,
@@ -64,6 +69,28 @@ class TestAdminSmoke:
         saved = form.save()
 
         assert saved.fees.currency == "USD"
+
+    def test_dashboard_counts_events_by_end_date(self):
+        today = timezone.localdate()
+        event = EventFactory.create(
+            title="In Progress",
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=1),
+        )
+        RegistrationFactory.create(event=event, is_confirmed=False)
+
+        context = dashboard_callback(RequestFactory().get("/"), {})
+
+        assert context["kpi_upcoming_events"] == 1
+        assert context["kpi_pending_registrations"] == 1
+        assert any("In Progress" in row[0]["content"] for row in context["upcoming_events_table"]["rows"])
+
+    def test_event_admin_tabs_filter_by_end_date(self):
+        tabs = {item["title"]: item for item in settings.UNFOLD["TABS"][0]["items"]}
+
+        with patch("django.utils.timezone.localdate", return_value=date(2026, 6, 2)):
+            assert "end_date__gte=2026-06-02" in tabs["Upcoming"]["link"](None)
+            assert "end_date__lt=2026-06-02" in tabs["Past"]["link"](None)
 
     def test_event_change_form_is_multipart(self, admin_client):
         """Guard multipart encoding for FileFields nested under SessionInline -> SessionFileInline.
@@ -256,25 +283,43 @@ class TestAdminSmoke:
 class TestChangelistTabs:
     """Tests for the UNFOLD["TABS"] shortcut filters configured in settings/base.py."""
 
-    def test_event_upcoming_tab_excludes_past_events(self, admin_client):
-        upcoming = EventFactory.create(start_date=date.today() + timedelta(days=10))
-        past = EventFactory.create(start_date=date.today() - timedelta(days=10))
+    def test_event_upcoming_tab_includes_event_in_progress(self, admin_client):
+        today = timezone.localdate()
+        in_progress = EventFactory.create(
+            title="In Progress",
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=1),
+        )
+        past = EventFactory.create(
+            title="Past Event",
+            start_date=today - timedelta(days=3),
+            end_date=today - timedelta(days=2),
+        )
 
-        response = admin_client.get("/admin/reveng_ai/event/", {"start_date__gte": date.today().isoformat()})
+        response = admin_client.get("/admin/reveng_ai/event/", {"end_date__gte": today.isoformat()})
 
         body = response.content.decode()
-        assert upcoming.title in body
+        assert in_progress.title in body
         assert past.title not in body
 
-    def test_event_past_tab_excludes_upcoming_events(self, admin_client):
-        upcoming = EventFactory.create(start_date=date.today() + timedelta(days=10))
-        past = EventFactory.create(start_date=date.today() - timedelta(days=10))
+    def test_event_past_tab_excludes_event_in_progress(self, admin_client):
+        today = timezone.localdate()
+        in_progress = EventFactory.create(
+            title="In Progress",
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=1),
+        )
+        past = EventFactory.create(
+            title="Past Event",
+            start_date=today - timedelta(days=3),
+            end_date=today - timedelta(days=2),
+        )
 
-        response = admin_client.get("/admin/reveng_ai/event/", {"start_date__lt": date.today().isoformat()})
+        response = admin_client.get("/admin/reveng_ai/event/", {"end_date__lt": today.isoformat()})
 
         body = response.content.decode()
         assert past.title in body
-        assert upcoming.title not in body
+        assert in_progress.title not in body
 
     def test_registration_confirmed_tab_preserves_event_filter(self, admin_client):
         event = EventFactory.create()

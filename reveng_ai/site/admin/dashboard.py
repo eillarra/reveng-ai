@@ -1,11 +1,11 @@
 """Custom Unfold admin dashboard: project KPIs and upcoming events."""
 
 from collections.abc import Iterable
-from datetime import date
 from typing import Any
 
 from django.http import HttpRequest
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 
 from reveng_ai.models import Event, Post, Registration
@@ -21,14 +21,14 @@ def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[st
     :param context: The template context to extend.
     :returns: The extended context, including KPI counts and an events table.
     """
-    today = date.today()
-    upcoming_events = Event.objects.filter(start_date__gte=today).order_by("start_date")
+    today = timezone.localdate()
+    upcoming_events = Event.objects.filter(end_date__gte=today).order_by("start_date")
 
     context.update(
         {
             "kpi_upcoming_events": upcoming_events.count(),
             "kpi_pending_registrations": Registration.objects.filter(
-                is_confirmed=False, event__start_date__gte=today
+                is_confirmed=False, event__end_date__gte=today
             ).count(),
             "kpi_draft_posts": Post.objects.filter(is_published=False).count(),
             "upcoming_events_table": _upcoming_events_table(upcoming_events[:UPCOMING_EVENTS_LIMIT]),

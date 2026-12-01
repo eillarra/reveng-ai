@@ -10,8 +10,6 @@ Lets anyone sign up for an organised event without an account, confirm and manag
 
 Registration SHALL be open only when staff have enabled it, the event is not external, the event's end date has not passed, and the optional registration deadline has not been reached. Otherwise both the form page and form submissions SHALL respond 410 Gone with a "Registration is closed" page linking to all events; an unknown event SHALL respond 404.
 
-Currently violated: baseline B28.
-
 #### Scenario: Deadline passed
 
 - **WHEN** a visitor opens the registration form after the event's registration deadline
@@ -149,8 +147,6 @@ Staff SHALL reach an event's registrations from a "Registrations" button on the 
 ### Requirement: Admin dashboard
 
 The admin home SHALL show counts of upcoming events, registrations pending confirmation for them and draft posts, plus up to 8 upcoming events with confirmed/total, pending and spots left. Upcoming means the event has not ended (end date today or later).
-
-Currently violated: baseline B27.
 
 #### Scenario: Ongoing event on the dashboard
 

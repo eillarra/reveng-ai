@@ -2,7 +2,6 @@
 
 import os
 from collections.abc import Callable
-from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
@@ -10,6 +9,7 @@ from django.contrib.messages import constants as messages
 from django.http import HttpRequest
 from django.templatetags.static import static
 from django.urls import reverse_lazy
+from django.utils import timezone
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -271,13 +271,13 @@ UNFOLD = {
                 {
                     "title": "Upcoming",
                     "link": lambda request: (
-                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?start_date__gte={date.today().isoformat()}"
+                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?end_date__gte={timezone.localdate().isoformat()}"
                     ),
                 },
                 {
                     "title": "Past",
                     "link": lambda request: (
-                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?start_date__lt={date.today().isoformat()}"
+                        f"{reverse_lazy('admin:reveng_ai_event_changelist')}?end_date__lt={timezone.localdate().isoformat()}"
                     ),
                 },
                 {

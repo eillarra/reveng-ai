@@ -178,7 +178,7 @@ class Event(BaseModel):
 
         :returns: True if the end date is in the past.
         """
-        return self.end_date < timezone.now().date()
+        return self.end_date < timezone.localdate()
 
     @property
     def is_multiday(self) -> bool:

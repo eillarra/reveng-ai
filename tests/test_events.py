@@ -80,7 +80,7 @@ class TestEventModel:
         assert str(event) == "Demo Day"
 
     def test_event_is_past(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         past = EventFactory.create(
             start_date=today - timedelta(days=10),
             end_date=today - timedelta(days=5),
@@ -91,6 +91,16 @@ class TestEventModel:
         )
         assert past.is_past is True
         assert future.is_past is False
+
+    def test_event_is_past_uses_local_date(self):
+        # 2026-06-01 22:30 UTC is 2026-06-02 00:30 in Brussels.
+        instant = datetime(2026, 6, 1, 22, 30, tzinfo=UTC)
+        ends_yesterday = EventFactory.create(start_date=date(2026, 6, 1), end_date=date(2026, 6, 1))
+        ends_today = EventFactory.create(start_date=date(2026, 5, 31), end_date=date(2026, 6, 2))
+
+        with patch("django.utils.timezone.now", return_value=instant):
+            assert ends_yesterday.is_past is True
+            assert ends_today.is_past is False
 
     def test_event_is_multiday(self):
         today = timezone.now().date()
@@ -237,6 +247,21 @@ class TestRegistrationDeadline:
             registration_deadline=None,
         )
         assert event.is_registration_open is False
+
+    def test_registration_closes_on_brussels_date_boundary(self):
+        # 2026-06-01 22:30 UTC is 2026-06-02 00:30 in Brussels.
+        instant = datetime(2026, 6, 1, 22, 30, tzinfo=UTC)
+        event = EventFactory.create(
+            is_open=True,
+            start_date=date(2026, 6, 1),
+            end_date=date(2026, 6, 1),
+            registration_deadline=None,
+        )
+
+        with patch("django.utils.timezone.now", return_value=instant):
+            response = Client().get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 410
 
 
 @pytest.mark.django_db
@@ -709,6 +734,16 @@ class TestEventViews:
         client = Client()
         response = client.get(reverse("homepage"))
         assert b"Next Big Thing" in response.content
+
+    def test_homepage_hides_event_that_ended_locally_yesterday(self):
+        # 2026-06-01 22:30 UTC is 2026-06-02 00:30 in Brussels.
+        instant = datetime(2026, 6, 1, 22, 30, tzinfo=UTC)
+        EventFactory.create(title="Ends Yesterday", start_date=date(2026, 6, 1), end_date=date(2026, 6, 1))
+
+        with patch("django.utils.timezone.now", return_value=instant):
+            response = Client().get(reverse("homepage"))
+
+        assert b"Ends Yesterday" not in response.content
 
     def test_event_detail_shows_public_session_files_to_anonymous(self):
         event = EventFactory.create()

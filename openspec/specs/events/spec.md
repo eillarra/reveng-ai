@@ -10,8 +10,6 @@ Lets visitors discover the events RevEngAI organises or takes part in, see each 
 
 The system SHALL show a public events page listing upcoming events (end date today or later) in ascending start-date order, and past events (end date before today) in descending start-date order. Each entry shows title, start date (plus end date for multi-day upcoming events) and location unless the event is online.
 
-Currently violated: baseline B28.
-
 #### Scenario: Upcoming and past separation
 
 - **WHEN** a visitor opens the events page
@@ -81,8 +79,6 @@ The homepage SHALL feature the next event whose end date is today or later (earl
 ### Requirement: Staff event administration
 
 Staff SHALL manage events in the admin with type (kick-off, demonstration, workshop, meeting), title, summary (max 200 characters), description, dates, venue or external URL/location, registration toggle, deadline, participant limit (0 = unlimited) and fees (regular, student, currency, early-bird deadline and early-bird fees; non-negative integers).
-
-Currently violated: baseline B27.
 
 #### Scenario: Event list in admin
 
