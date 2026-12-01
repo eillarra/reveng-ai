@@ -224,6 +224,7 @@ class TestRegistrationFlow:
 
         assert response.status_code == 200
         assert registration.name.encode() in response.content
+        assert b"Registration pending confirmation" in response.content
 
     def test_deleted_page(self):
         client = Client()

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h2>{{ contents.registration.success_title|default:"Registration confirmed" }}</h2>
+<h2>{{ contents.registration.success_title|default:"Registration pending confirmation" }}</h2>
 
 <div class="alert alert-success">
   <p>Thank you, <strong>{{ registration.name }}</strong>!</p>
