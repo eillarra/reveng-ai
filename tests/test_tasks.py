@@ -7,7 +7,11 @@ from django.core import mail
 from django.utils import timezone
 
 from reveng_ai.models import Registration
-from reveng_ai.tasks import expire_unconfirmed_registrations, send_documents_available_emails_task
+from reveng_ai.tasks import (
+    expire_unconfirmed_registrations,
+    send_documents_available_emails_task,
+    send_promotion_email_task,
+)
 from tests import EventFactory, RegistrationFactory
 
 
@@ -84,6 +88,10 @@ class TestExpireUnconfirmedRegistrations:
         waitlisted.refresh_from_db()
         assert waitlisted.has_spot is True
 
+        promotion_mail = [email for email in mail.outbox if email.to == [waitlisted.email]]
+        assert len(promotion_mail) == 1
+        assert "spot" in promotion_mail[0].subject.lower()
+
     def test_returns_zero_when_nothing_to_expire(self):
         RegistrationFactory.create(is_confirmed=False)
 
@@ -109,5 +117,10 @@ class TestSendDocumentsAvailableEmailsTask:
 
     def test_missing_registration_is_ignored(self):
         send_documents_available_emails_task([999999])
+
+        assert len(mail.outbox) == 0
+
+    def test_promotion_for_missing_registration_is_ignored(self):
+        send_promotion_email_task(999999)
 
         assert len(mail.outbox) == 0

@@ -31,7 +31,7 @@ The homepage title (browser title) SHALL use `reveng_ai.alternateName`, falling 
 
 ### Requirement: Editable transactional emails
 
-Each transactional email (registration confirmation, registration expired, documents available) SHALL be a staff-editable template identified by a code, with a subject and a Markdown body that may use template variables and filters. Emails are sent with a plain-text part (the rendered Markdown) and an HTML part (Markdown converted to HTML), from "RevEngAI <no-reply@ugent.be>".
+Each transactional email (registration confirmation, registration expired, waitlist promotion, documents available) SHALL be a staff-editable template identified by a code, with a subject and a Markdown body that may use template variables and filters. Emails are sent with a plain-text part (the rendered Markdown) and an HTML part (Markdown converted to HTML), from "RevEngAI <no-reply@ugent.be>".
 
 Currently violated: baseline B12.
 

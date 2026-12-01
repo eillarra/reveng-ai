@@ -1,5 +1,6 @@
 """Event models for RevEngAI."""
 
+import logging
 import secrets
 import string
 from datetime import date
@@ -15,6 +16,8 @@ from .base import BaseModel
 
 
 INVITE_CODE_LENGTH = 8
+
+logger = logging.getLogger(__name__)
 
 
 def generate_invite_code() -> str:
@@ -313,6 +316,14 @@ class Event(BaseModel):
         if waitlisted:
             waitlisted.has_spot = True
             waitlisted.save(update_fields=["has_spot", "updated_at"])
+            # Local import: tasks import models, so a module-level import would cycle.
+            from reveng_ai.tasks.registrations import send_promotion_email_task
+
+            try:
+                send_promotion_email_task(waitlisted.pk)
+            except Exception:
+                # The spot is already committed; a queue outage must not fail the delete.
+                logger.exception("Failed to queue promotion email for registration %s", waitlisted.pk)
 
         return waitlisted
 

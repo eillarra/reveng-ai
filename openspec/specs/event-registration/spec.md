@@ -82,8 +82,6 @@ Currently violated: baseline B9.
 
 When a registration holding a spot is deleted (by the registrant, by staff, or by expiry) and the event is no longer full, the system SHALL give the spot to the earliest-created waitlisted registration and notify that registrant that they now have a spot. Deleting a waitlisted registration SHALL NOT promote anyone.
 
-Currently violated: baseline B5.
-
 #### Scenario: Spot freed
 
 - **WHEN** a spot holder cancels and two people are waitlisted

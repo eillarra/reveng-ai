@@ -8,7 +8,11 @@ from huey import crontab
 from huey.contrib.djhuey import db_periodic_task, db_task
 
 from reveng_ai.models import Registration
-from reveng_ai.services.email import send_documents_available_emails, send_registration_expired
+from reveng_ai.services.email import (
+    send_documents_available_emails,
+    send_registration_expired,
+    send_registration_promoted,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -28,6 +32,23 @@ def send_documents_available_emails_task(registration_ids: list[int]) -> None:
     )
     sent = send_documents_available_emails(registrations)
     logger.info("Documents-available email sent to %s of %s registrations", sent, len(registration_ids))
+
+
+@db_task()
+def send_promotion_email_task(registration_id: int) -> None:
+    """Huey task that tells a promoted registrant they now hold a spot.
+
+    :param registration_id: Primary key of the promoted registration.
+    """
+    registration = Registration.objects.select_related("event").filter(pk=registration_id).first()
+    if registration is None:
+        return
+
+    try:
+        send_registration_promoted(registration)
+    except Exception:
+        # Best-effort: the promotion is committed; mail failure must not retry it.
+        logger.exception("Failed to send promotion email to registration %s", registration_id)
 
 
 @db_periodic_task(crontab(hour="*/2", minute="0"))

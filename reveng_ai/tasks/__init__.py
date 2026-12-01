@@ -11,6 +11,7 @@ from .registrations import (
     expire_unconfirmed_registrations,
     expire_unconfirmed_registrations_task,
     send_documents_available_emails_task,
+    send_promotion_email_task,
 )
 
 
@@ -18,4 +19,5 @@ __all__ = [
     "expire_unconfirmed_registrations",
     "expire_unconfirmed_registrations_task",
     "send_documents_available_emails_task",
+    "send_promotion_email_task",
 ]

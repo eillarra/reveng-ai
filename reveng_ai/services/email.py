@@ -107,6 +107,21 @@ def send_documents_available_emails(registrations: Iterable[Registration]) -> in
     return sent
 
 
+def send_registration_promoted(registration: Registration) -> None:
+    """Notify a promoted registrant that they now hold a spot.
+
+    :param registration: The promoted Registration.
+    """
+    _send_template_email(
+        "registration.promoted",
+        registration,
+        {
+            "registration": registration,
+            "manage_url": settings.SITE_URL + registration.get_manage_url(),
+        },
+    )
+
+
 def _documents_available_context(registration: Registration) -> dict[str, Any]:
     """Build the documents-available template context with absolute links.
 

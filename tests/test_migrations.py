@@ -14,7 +14,9 @@ from reveng_ai.models import EmailTemplate
 
 seed_migration = importlib.import_module("reveng_ai.migrations.0010_seed_documents_available_template")
 site_migration = importlib.import_module("reveng_ai.migrations.0011_seed_site")
+promoted_migration = importlib.import_module("reveng_ai.migrations.0012_seed_promoted_template")
 CODE = "registration.documents_available"
+PROMOTED_CODE = "registration.promoted"
 
 
 @pytest.mark.django_db
@@ -81,3 +83,32 @@ class TestSiteSeed:
     def test_forward_requires_host(self, site_url):
         with override_settings(SITE_URL=site_url), pytest.raises(ImproperlyConfigured):
             site_migration.seed_site(apps, None)
+
+
+@pytest.mark.django_db
+class TestPromotedTemplateSeed:
+    """Tests for the waitlist-promotion template data migration."""
+
+    def test_forward_seeds_template(self):
+        promoted_migration.seed_promoted_template(apps, None)
+
+        template = EmailTemplate.objects.get(code=PROMOTED_CODE)
+        assert template.subject == promoted_migration.PROMOTED_SUBJECT
+        assert template.body == promoted_migration.PROMOTED_BODY
+
+    def test_reverse_removes_seeded_template(self):
+        promoted_migration.seed_promoted_template(apps, None)
+
+        promoted_migration.unseed_promoted_template(apps, None)
+
+        assert not EmailTemplate.objects.filter(code=PROMOTED_CODE).exists()
+
+    def test_reverse_keeps_edited_template(self):
+        promoted_migration.seed_promoted_template(apps, None)
+        template = EmailTemplate.objects.get(code=PROMOTED_CODE)
+        template.subject = "Edited subject"
+        template.save(update_fields=["subject"])
+
+        promoted_migration.unseed_promoted_template(apps, None)
+
+        assert EmailTemplate.objects.filter(code=PROMOTED_CODE).exists()

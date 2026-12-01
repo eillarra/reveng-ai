@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core import mail, signing
 
 from reveng_ai.models.event_registrations import EVENT_REGISTRATION_ACCESS_SALT
-from reveng_ai.services.email import send_documents_available_emails
+from reveng_ai.services.email import send_documents_available_emails, send_registration_promoted
 from tests import EventFactory, RegistrationFactory
 
 
@@ -57,3 +57,13 @@ class TestEmailService:
             sent = send_documents_available_emails(registrations)
 
         assert sent == 2
+
+    def test_send_registration_promoted(self):
+        event = EventFactory.create()
+        registration = RegistrationFactory.create(event=event, has_spot=True)
+
+        send_registration_promoted(registration)
+
+        assert len(mail.outbox) == 1
+        assert "spot" in mail.outbox[0].subject.lower()
+        assert registration.get_manage_url() in mail.outbox[0].body

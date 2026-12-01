@@ -44,3 +44,8 @@ def email_templates(db):
             "You can also [manage registration]({{ manage_url }})."
         ),
     )
+    EmailTemplateFactory.create(
+        code="registration.promoted",
+        subject="A spot opened up",
+        body="Dear {{ registration.name }}, a spot opened up: [manage registration]({{ manage_url }}).",
+    )
