@@ -47,8 +47,6 @@ Private files shown through a participant link SHALL be downloadable via a per-f
 
 Staff SHALL be able to email every confirmed, spot-holding participant of an event that documents are available — from the event page (after a confirmation dialog stating it cannot be undone) or for several selected events from the events list. Each email contains the participant's event link (valid 7 days) and manage link. Staff see how many participants were notified, or "No confirmed participants to notify." when there are none.
 
-Currently violated: baseline B6.
-
 #### Scenario: Only confirmed spot holders
 
 - **WHEN** staff notify an event with one confirmed spot holder, one unconfirmed and one waitlisted registrant
