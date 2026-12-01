@@ -72,11 +72,11 @@ sentry_sdk.init(  # pyright: ignore[reportUnusedCallResult]
     dsn=os.environ.get("SENTRY_DJANGO_DSN", None),
     release=os.environ.get("GIT_REV", None),
     environment=os.environ.get("DJANGO_ENV", "production"),
-    enable_logs=True,
     integrations=[
         DjangoIntegration(cache_spans=True, middleware_spans=True, signals_spans=True),
         RedisIntegration(),
-        LoggingIntegration(sentry_logs_level=logging.WARNING),
+        # SDK 3 logs at ``level`` and above; ``event_level`` stays unset.
+        LoggingIntegration(level=logging.WARNING),
     ],
     before_send=before_send,
     traces_sample_rate=0.1,
@@ -175,7 +175,7 @@ WHITENOISE_IMMUTABLE_FILE_TEST = immutable_file_test
 # https://docs.djangoproject.com/en/dev/topics/logging/
 # Django 5.1+ attaches mail_admins to the `django` logger. Point it at the
 # console instead: Django no longer mails error logs, and Sentry keeps
-# capturing the exceptions (and logs, when enable_logs is on).
+# capturing the exceptions (and logs at WARNING and above).
 
 LOGGING = {
     "version": 1,
