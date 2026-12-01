@@ -909,6 +909,7 @@ class TestEventAdminActions:
         RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
         RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
         RegistrationFactory.create(event=event, is_confirmed=False, has_spot=True)
+        RegistrationFactory.create(event=event, is_confirmed=True, has_spot=False)
 
         request = RequestFactory().post("/")
         model_admin = EventAdmin(Event, admin.site)

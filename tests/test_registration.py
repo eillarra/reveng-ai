@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from reveng_ai.models import Registration, Session
 from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT
+from reveng_ai.site.views.registration import RESEND_COOLDOWN_SECONDS
 from tests import EventFactory, RegistrationFactory, SessionFactory
 
 
@@ -153,6 +154,33 @@ class TestRegistrationFlow:
         assert response.status_code == 302
         assert response.url == reverse("registration_success", kwargs={"uuid": existing.uuid})
         send_confirmation.assert_called_once_with(existing, response.wsgi_request)
+
+    def test_duplicate_submission_race_respects_cooldown(self, settings):
+        settings.CACHES = {
+            "default": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "race-cooldown-test",
+            }
+        }
+        cache.clear()
+        event = self._open_event()
+        existing = RegistrationFactory.create(event=event, email="jane@example.com", is_confirmed=False)
+        cache.add(f"registration-resend:{existing.uuid}", True, timeout=RESEND_COOLDOWN_SECONDS)
+        client = Client()
+
+        with (
+            patch("reveng_ai.site.forms.RegistrationForm.clean_email", return_value=existing.email),
+            patch("reveng_ai.site.views.registration.RegistrationForm.save", side_effect=IntegrityError),
+            patch("reveng_ai.site.views.registration.send_registration_confirmation") as send_confirmation,
+        ):
+            response = client.post(
+                self._register_url(event),
+                registration_payload(email=existing.email),
+            )
+
+        assert response.status_code == 302
+        assert "resent=0" in response.url
+        send_confirmation.assert_not_called()
 
     def test_manage_page_confirms_registration(self):
         registration = RegistrationFactory.create(is_confirmed=False)

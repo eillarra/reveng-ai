@@ -4,6 +4,7 @@ import re
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.core import mail, signing
 
 from reveng_ai.models.event_registrations import EVENT_REGISTRATION_ACCESS_SALT
@@ -29,6 +30,7 @@ class TestEmailService:
         email = mail.outbox[0]
         assert registration.email in email.to
         assert "documents" in email.subject.lower()
+        assert settings.SITE_URL in email.body
         assert registration.event.get_absolute_url() in email.body
         assert registration.get_manage_url() in email.body
 
@@ -46,3 +48,12 @@ class TestEmailService:
             sent = send_documents_available_emails([failing, succeeding])
 
         assert sent == 1
+
+    def test_template_is_loaded_once_for_batch(self, django_assert_num_queries):
+        event = EventFactory.create()
+        registrations = [RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True) for _ in range(2)]
+
+        with django_assert_num_queries(1):
+            sent = send_documents_available_emails(registrations)
+
+        assert sent == 2

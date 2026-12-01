@@ -7,7 +7,7 @@ from django.core import mail
 from django.utils import timezone
 
 from reveng_ai.models import Registration
-from reveng_ai.tasks import expire_unconfirmed_registrations
+from reveng_ai.tasks import expire_unconfirmed_registrations, send_documents_available_emails_task
 from tests import EventFactory, RegistrationFactory
 
 
@@ -90,3 +90,24 @@ class TestExpireUnconfirmedRegistrations:
         count = expire_unconfirmed_registrations()
 
         assert count == 0
+
+
+@pytest.mark.django_db
+class TestSendDocumentsAvailableEmailsTask:
+    """Tests for the documents-available batch task."""
+
+    def test_only_emails_confirmed_spot_holders(self):
+        event = EventFactory.create()
+        confirmed = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        unconfirmed = RegistrationFactory.create(event=event, is_confirmed=False, has_spot=True)
+        waitlisted = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=False)
+
+        send_documents_available_emails_task([confirmed.pk, unconfirmed.pk, waitlisted.pk])
+
+        assert len(mail.outbox) == 1
+        assert mail.outbox[0].to == [confirmed.email]
+
+    def test_missing_registration_is_ignored(self):
+        send_documents_available_emails_task([999999])
+
+        assert len(mail.outbox) == 0
