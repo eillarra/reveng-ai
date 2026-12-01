@@ -287,6 +287,29 @@ class TestEventForm:
 
 
 @pytest.mark.django_db
+class TestAdminLinkEscaping:
+    """Staff-entered titles and venue names stay escaped in admin links."""
+
+    def test_event_venue_registration_and_dashboard_links_escape_html(self, admin_client):
+        payload = '<script>alert("xss")</script>'
+        place = PlaceFactory.create(name=payload, city="")
+        event = EventFactory.create(title=payload, place=place)
+        RegistrationFactory.create(event=event)
+
+        event_changelist = admin_client.get("/admin/reveng_ai/event/")
+        dashboard = admin_client.get("/admin/")
+        registration_changelist = admin_client.get("/admin/reveng_ai/registration/")
+
+        for response in (event_changelist, dashboard, registration_changelist):
+            assert response.status_code == 200
+            assert b"<script>alert" not in response.content
+            assert b"&lt;script&gt;alert" in response.content
+
+        assert f'href="/admin/reveng_ai/place/{place.pk}/change/"'.encode() in event_changelist.content
+        assert f'href="/admin/reveng_ai/event/{event.pk}/change/"'.encode() in dashboard.content
+
+
+@pytest.mark.django_db
 class TestChangelistTabs:
     """Tests for the UNFOLD["TABS"] shortcut filters configured in settings/base.py."""
 

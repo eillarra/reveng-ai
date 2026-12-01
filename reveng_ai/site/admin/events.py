@@ -6,7 +6,7 @@ from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from django.utils.safestring import mark_safe
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin, StackedInline
 from unfold.dataclasses import ActionDialog
 from unfold.decorators import action
@@ -225,7 +225,7 @@ class EventAdmin(ModelAdmin):
         """
         if obj.place_id:
             url = reverse("admin:reveng_ai_place_change", args=[obj.place_id])
-            return mark_safe(f'<a href="{url}">{obj.place}</a>')
+            return format_html('<a href="{}">{}</a>', url, obj.place)
         return obj.location_display
 
     @action(description="Registrations", icon="group")

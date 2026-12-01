@@ -6,7 +6,7 @@ from typing import Any
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.safestring import mark_safe
+from django.utils.html import format_html
 
 from reveng_ai.models import Event, Post, Registration
 
@@ -52,7 +52,7 @@ def _upcoming_events_table(events: Iterable[Event]) -> dict[str, Any]:
         url = reverse("admin:reveng_ai_event_change", args=[event.pk])
         rows.append(
             [
-                {"content": mark_safe(f'<a href="{url}">{event.title}</a>')},
+                {"content": format_html('<a href="{}">{}</a>', url, event.title)},
                 event.start_date.isoformat(),
                 f"{confirmed}/{total}",
                 str(pending),

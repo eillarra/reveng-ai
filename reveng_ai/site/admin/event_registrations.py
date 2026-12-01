@@ -5,7 +5,7 @@ from django.contrib import admin
 from django.contrib.admin import ActionLocation
 from django.http import HttpRequest
 from django.urls import reverse
-from django.utils.safestring import mark_safe
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin
 
 from reveng_ai.models import Registration
@@ -75,7 +75,7 @@ class RegistrationAdmin(ModelAdmin):
         if not obj.event_id:
             return "—"
         url = reverse("admin:reveng_ai_event_change", args=[obj.event_id])
-        return mark_safe(f'<a href="{url}">{obj.event}</a>')
+        return format_html('<a href="{}">{}</a>', url, obj.event)
 
     def get_actions(self, request: HttpRequest, action_location: ActionLocation = ActionLocation.CHANGE_LIST) -> dict:
         """Remove the bulk delete action to prevent bypassing waitlist promotion.
