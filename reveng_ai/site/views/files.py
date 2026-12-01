@@ -2,12 +2,13 @@
 
 import logging
 import os
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
 from django.core import signing
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.cache import add_never_cache_headers, patch_cache_control
 from django.views.generic import View
@@ -28,20 +29,21 @@ class MediaFileView(View):
     ``/files/`` matches the ``File.file`` field value stored in the database.
     """
 
-    def _get_file_object(self) -> File | None:
+    def _get_file_object(self) -> File:
         """Resolve the ``File`` model instance from the request path.
 
-        :returns: File instance, or ``None`` if not found.
+        :returns: The matching File instance.
+        :raises Http404: If no ``File`` record matches the path.
         """
         if not hasattr(self, "_file_object"):
             file_path = self.request.path.replace("/files/", "", 1)
             try:
-                self._file_object: File | None = File.objects.get(file=file_path)
-            except File.DoesNotExist:
-                self._file_object = None
+                self._file_object: File = File.objects.get(file=file_path)
+            except File.DoesNotExist as exc:
+                raise Http404("File not found.") from exc
         return self._file_object
 
-    def dispatch(self, request, *args, **kwargs):
+    def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """Check existence and access before dispatching.
 
         :raises Http404: If no ``File`` record matches the path.
@@ -49,15 +51,12 @@ class MediaFileView(View):
         """
         file_obj = self._get_file_object()
 
-        if file_obj is None:
-            raise Http404("File not found.")
-
         if not file_obj.is_accessible_by_user(request.user):
             raise PermissionDenied("You do not have permission to access this file.")
 
         return super().dispatch(request, *args, **kwargs)
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """Stream the file to the client.
 
         Attempts to fetch from S3; falls back to local storage on failure.
@@ -91,15 +90,13 @@ class RegistrationMediaFileView(View):
         if payload.get("file") != str(file_obj.uuid):
             raise PermissionDenied("Token does not match requested file.")
 
-        registration = get_object_or_404(
-            Registration.objects.prefetch_related("sessions"), uuid=payload.get("registration")
-        )
+        registration = get_object_or_404(Registration, uuid=payload.get("registration"))
         if not file_obj.is_accessible_by_registration(registration):
             raise PermissionDenied("You do not have permission to access this file.")
 
         return registration
 
-    def get(self, request, uuid: UUID, *args, **kwargs):
+    def get(self, request: HttpRequest, uuid: UUID, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """Stream a file when a valid participant token is provided."""
         file_obj = get_object_or_404(File, uuid=uuid)
 
@@ -117,10 +114,11 @@ def _serve_local_fallback(file_obj: File) -> HttpResponse:
     :returns: HttpResponse with file bytes.
     :raises Http404: If the local file does not exist.
     """
-    local_path = os.path.join(settings.MEDIA_ROOT, str(file_obj.file))
+    local_root = os.path.realpath(settings.MEDIA_ROOT)
+    local_path = os.path.realpath(os.path.join(local_root, str(file_obj.file)))
 
-    if not os.path.exists(local_path):
-        raise Http404(f"Local file not found: {local_path}")
+    if os.path.commonpath([local_path, local_root]) != local_root or not os.path.exists(local_path):
+        raise Http404(f"Local file not found: {file_obj.file}")
 
     with open(local_path, "rb") as fh:
         content = fh.read()
@@ -131,28 +129,34 @@ def _serve_local_fallback(file_obj: File) -> HttpResponse:
     return response
 
 
-def _build_file_response(file_obj: File) -> HttpResponse:
-    """Build response for a file from S3 with local fallback.
+def _build_file_response(file_obj: File) -> HttpResponseBase:
+    """Build a response for a file from S3, with local fallback.
 
-    :param file_obj: File object to stream.
+    The S3 body is streamed so large downloads are not buffered in memory.
+    The local fallback has to read the file to serve it.
+
+    :param file_obj: File object to serve.
     :returns: HTTP response containing file bytes.
     """
     try:
         res = get_s3_response(file_obj.file.name)
-        response = HttpResponse(
-            res.raw,
-            headers={
-                "Content-Disposition": f'inline; filename="{os.path.basename(file_obj.file.name)}"',
-                "Content-Length": res.headers.get("Content-Length", ""),
-                "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
-            },
-        )
+        headers = {
+            "Content-Disposition": f'inline; filename="{os.path.basename(file_obj.file.name)}"',
+            "Content-Type": res.headers.get("Content-Type", "application/octet-stream"),
+        }
+        content_length = res.headers.get("Content-Length")
+        if content_length and not res.headers.get("Content-Encoding"):
+            # urllib3 decodes gzip bodies transparently; forwarding the stored length would truncate them.
+            headers["Content-Length"] = content_length
+        response: HttpResponseBase = StreamingHttpResponse(res.raw, headers=headers)
     except Exception as exc:
         logger.warning("S3 fetch failed for %s, trying local fallback: %s", file_obj.file.name, exc)
         response = _serve_local_fallback(file_obj)
 
     if file_obj.is_public:
-        patch_cache_control(response, public=True, max_age=31536000)
+        # Streaming already bypasses the site cache; `private` also keeps the local
+        # fallback and downstream shared caches from retaining bodies.
+        patch_cache_control(response, private=True, max_age=31536000)
     else:
         add_never_cache_headers(response)
 

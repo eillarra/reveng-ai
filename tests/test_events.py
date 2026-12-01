@@ -14,8 +14,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from reveng_ai.models import Event, FeeConfig, File, Session
-from reveng_ai.models.event_registrations import DietaryRequirements
+from reveng_ai.models.event_registrations import (
+    EVENT_REGISTRATION_ACCESS_SALT,
+    REGISTRATION_FILE_ACCESS_SALT,
+    DietaryRequirements,
+)
 from reveng_ai.site.admin.events import EventAdmin
+from reveng_ai.site.forms import RegistrationForm
 from tests import EventFactory, PlaceFactory, RegistrationFactory, SessionFactory, UserFactory
 
 
@@ -709,7 +714,7 @@ class TestEventViews:
         )
         registration = RegistrationFactory.create(event=event, email="participant@example.com", is_confirmed=True)
         registration.sessions.add(session)
-        access_token = signing.dumps(str(registration.uuid), salt="event-registration-access")
+        access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
 
         client = Client()
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": access_token})
@@ -717,6 +722,27 @@ class TestEventViews:
         assert response.status_code == 200
         assert b"Private Briefing" in response.content
         assert reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}).encode() in response.content
+
+    def test_event_detail_ignores_registration_token_for_other_event(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        session_ct = ContentType.objects.get_for_model(session)
+        File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        other_event = EventFactory.create()
+        registration = RegistrationFactory.create(event=other_event, is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": access_token})
+
+        assert response.status_code == 200
+        assert b"Private Briefing" not in response.content
 
     def test_registration_media_file_allows_valid_registration_token(self):
         event = EventFactory.create()
@@ -736,7 +762,9 @@ class TestEventViews:
             salt="registration-file-access",
         )
 
-        mock_s3 = SimpleNamespace(raw=b"content", headers={"Content-Type": "application/pdf", "Content-Length": "7"})
+        mock_s3 = SimpleNamespace(
+            raw=iter([b"content"]), headers={"Content-Type": "application/pdf", "Content-Length": "7"}
+        )
         with patch("reveng_ai.site.views.files.get_s3_response", return_value=mock_s3):
             client = Client()
             response = client.get(
@@ -744,6 +772,7 @@ class TestEventViews:
             )
 
         assert response.status_code == 200
+        assert b"".join(response.streaming_content) == b"content"
 
     def test_registration_media_file_rejects_invalid_token(self):
         event = EventFactory.create()
@@ -759,6 +788,38 @@ class TestEventViews:
 
         client = Client()
         response = client.get(reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": "bad-token"})
+
+        assert response.status_code == 403
+
+    def test_registration_media_file_rejects_valid_token_for_other_file(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        session_ct = ContentType.objects.get_for_model(session)
+        token_file = File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/token-file.pdf",
+            is_public=False,
+        )
+        requested_file = File.objects.create(
+            content_type=session_ct,
+            object_id=session.pk,
+            file="1/1/requested-file.pdf",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, email="participant@example.com", is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(
+            {"file": str(token_file.uuid), "registration": str(registration.uuid)},
+            salt=REGISTRATION_FILE_ACCESS_SALT,
+        )
+
+        with patch(
+            "reveng_ai.site.views.files.get_s3_response", return_value=SimpleNamespace(raw=iter([b""]), headers={})
+        ):
+            response = Client().get(
+                reverse("registration_media_file", kwargs={"uuid": requested_file.uuid}), {"t": access_token}
+            )
 
         assert response.status_code == 403
 

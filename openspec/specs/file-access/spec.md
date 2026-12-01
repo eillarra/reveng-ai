@@ -56,7 +56,7 @@ Currently violated: baseline B1, B2.
 
 ### Requirement: Download proxy
 
-Files SHALL be served from the site under `/files/<path>`, streaming the stored object with its content type and an inline disposition. An unknown path returns 404 and a refused access returns 403. Public files are sent with a 1-year public cache lifetime; private files are sent with no-cache headers.
+Files SHALL be served from the site under `/files/<path>`, streaming the stored object with its content type and an inline disposition. An unknown path returns 404 and a refused access returns 403. Public files are sent with a 1-year cache lifetime restricted to private caches (`Cache-Control: private`), keeping the site page cache out; private files are sent with no-cache headers.
 
 #### Scenario: Unknown path
 
