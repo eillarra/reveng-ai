@@ -20,6 +20,10 @@ RUN /usr/bin/uv export --no-dev --no-emit-project | \
 
 FROM python:3.15-slim
 
+# Release identifier for Sentry; Nomad has no access to the app commit.
+ARG GIT_REV=""
+ENV GIT_REV=${GIT_REV}
+
 EXPOSE 5000
 
 # Runtime half of the mysqlclient build: the shared library only.
