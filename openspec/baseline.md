@@ -1,20 +1,20 @@
-# Baseline — 2026-10-30 (refreshed 2026-12-01)
+# Baseline — 2026-10-30 (refreshed 2026-12-02)
 
-Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk-3` → `main`@6f8f35c)
+Sources: `main` plus the 2026-12-02 hardening pass in the working tree.
 
 ## Summary
 
-- 10 capabilities, 57 requirements: 1 complete, 9 partial, none broken.
-- 21 open findings: 0 bug, 13 gap, 2 drift, 5 question, 1 dead. Cleanup pass: dead admin export routes removed (3186187) and B33's migration drift fixed (0009, 29426eb). Fixed findings — B1, B3, B4, B5, B6, B7, B8, B9, B10, B27, B28, B29, B31, B35, B36, B37 — are collapsed to one line with their fixing SHA (branch SHAs until merge).
+- 10 capabilities, 57 requirements: 3 complete, 7 partial, none broken.
+- 9 open findings: 0 bug, 2 gap, 1 drift, 5 question, 1 dead. The 2026-12-02 hardening pass fixed B11, B12, B13, B14, B15, B17, B18, B24, B26, B30, B32 and B34 in 14c173d. Earlier fixed findings — B1, B3, B4, B5, B6, B7, B8, B9, B10, B27, B28, B29, B31, B35, B36, B37 — remain collapsed to one line.
 - Findings are ordered by priority: **P1** access, exposure and XSS; **P2** correctness and data integrity; **P3** gaps and operational work; **P4** product questions and dead code.
 - B1 is now proven end to end: POST `/u/signup/` with a participant's email creates an account whose `User.email` is set, signs it in with an unverified address, and the private session file of that participant's confirmed registration is served.
 - Admin output is the second exposure: three `mark_safe` calls interpolate staff-entered event titles and venue names, so a staff user with event permissions can run script in a superuser's admin session (B35).
-- Deletion does not clean up session files: `Event` and `Session` have no `GenericRelation`, so deleting either leaves the `File` rows and their S3 objects behind; a public orphan stays downloadable at `/files/` (B34).
-- Discoverability now points at the site: migration 0011 seeds the `django_site` row from `SITE_URL`, so `/llms.txt` and the sitemap use the real host (B36), and workshop detail graphs keep `EducationEvent` instead of being overwritten by `to_stub()` (B37). Markdown representations for blog and publications remain under B17.
+- Deletion now cleans up session files: `Event` and `Session` carry `FilesMixin`, replaced uploads delete their previous object, and `cleanup_orphaned_files` sweeps leftovers (B34).
+- Discoverability now points at the site: migration 0011 seeds the `django_site` row from `SITE_URL`, so `/llms.txt` and the sitemap use the real host (B36), and workshop detail graphs keep `EducationEvent` instead of being overwritten by `to_stub()` (B37). Blog/publication Markdown and llms metadata are present (B17).
 - Deployment: `manage.py check --deploy` reports W008 (no `SECURE_SSL_REDIRECT`), W021 (no HSTS preload) and two W036 warnings because MySQL drops allauth's conditional unique constraints. W008/W021 depend on the proxy/HSTS plan and the dropped constraints do not change the B1 path, so none is a finding.
 - CI runs pytest only — no ruff and no migration drift check — although AGENTS.md says CI enforces ruff; recorded under B33.
 - Page cache: responses are keyed by full URI. `success` and `calendar` are cached for 30 s under their UUID, `manage` is not cached (the CSRF token opens a session), and private pages plus event detail are `never_cache`; no new leak.
-- **Fix first (P1):** B34 (delete files session/event), B2 (confirm `UGENT_TENANT_ID`). **Next (P2):** B12, B13, B11, B9, B14.
+- **Remaining findings:** B2 (tenant/verified claim), B16 (expired participant link), B19/B20/B21/B22/B25 (product decisions), B23 (dead code), B33 (CI checks).
 
 ## Map
 
@@ -28,23 +28,23 @@ Sources: branch `fix/spec-bugs` (`fix/file-events-hardening` → `fix/sentry-sdk
 | blog               | Published posts, PK→slug redirect, videos, public attachments                                                                          | models/contents.py, models/media.py, models/rel/videos.py, site/views/posts.py, site/admin/contents.py                                                                                             | templates/posts/                                                  |
 | publications       | Own vs related publications, DOI/full-text links, team comments                                                                        | models/publications.py, models/rel/comments.py, site/views/publications.py, site/admin/publications.py                                                                                             | templates/publications/list.html                                  |
 | site-content       | Editable page copy keys, transactional email templates                                                                                 | models/contents.py, models/emails.py, site/views/base.py, migrations/0003_email_templates.py                                                                                                       | templates/base.html                                               |
-| discoverability    | JSON-LD, Markdown for agents, llms.txt, sitemaps, robots                                                                               | site/schemas/, site/sitemaps/, urls.py                                                                                                                                                             | site/www/robots.txt, *.md templates                               |
+| discoverability    | JSON-LD, Markdown for agents, llms.txt, sitemaps, robots                                                                               | site/schemas/, site/sitemaps/, site/views/robots.py, urls.py                                                                                                                                       | *.md templates                                                    |
 | platform           | UGent sign-in/out, admin access, site-wide cache                                                                                       | settings/base.py, settings/production.py, ugent_provider/                                                                                                                                          | templates/account/, templates/socialaccount/, templates/base.html |
 
 ## Capabilities
 
-| Capability         | Reqs | Completeness | Tests  | Findings                                                                                         |
-| ------------------ | ---- | ------------ | ------ | ------------------------------------------------------------------------------------------------ |
-| events             | 8    | partial      | tested | B15 (gap), B24 (gap), B35 (bug)                                                                  |
-| event-registration | 13   | partial      | tested | B11 (gap), B12 (gap), B13 (gap), B14 (gap), B20 (question), B21 (question), B24 (gap), B30 (gap) |
-| event-documents    | 5    | partial      | tested | B1 (bug), B2 (question), B12 (gap), B16 (gap), B26 (gap), B34 (gap)                              |
-| file-access        | 6    | partial      | tested | B2 (question), B23 (dead), B26 (gap), B34 (gap)                                                  |
-| shared-documents   | 5    | partial      | tested | B22 (question), B32 (gap)                                                                        |
-| blog               | 4    | partial      | thin   | B17 (drift), B23 (dead)                                                                          |
-| publications       | 3    | partial      | thin   | B17 (drift), B19 (gap)                                                                           |
-| site-content       | 4    | partial      | tested | B12 (gap), B25 (question)                                                                        |
-| discoverability    | 5    | partial      | thin   | B17 (drift), B18 (gap)                                                                           |
-| platform           | 4    | complete     | thin   | B2 (question), B33 (drift, cross-cutting)                                                        |
+| Capability         | Reqs | Completeness | Tests  | Findings                                  |
+| ------------------ | ---- | ------------ | ------ | ----------------------------------------- |
+| events             | 8    | complete     | tested | —                                         |
+| event-registration | 13   | partial      | tested | B20 (question), B21 (question)            |
+| event-documents    | 5    | partial      | tested | B2 (question), B16 (gap)                  |
+| file-access        | 6    | partial      | tested | B2 (question), B23 (dead)                 |
+| shared-documents   | 5    | partial      | tested | B22 (question)                            |
+| blog               | 4    | partial      | tested | B23 (dead)                                |
+| publications       | 3    | partial      | tested | B19 (gap)                                 |
+| site-content       | 4    | partial      | tested | B25 (question)                            |
+| discoverability    | 5    | complete     | tested | —                                         |
+| platform           | 4    | complete     | thin   | B2 (question), B33 (drift, cross-cutting) |
 
 ## Findings — P1: access, exposure and XSS
 
@@ -68,15 +68,9 @@ Post pages filter linked videos on `video__is_public` and label unlabelled attac
 
 Public files carry `Cache-Control: private, max-age=3600`, so a public→private flip takes effect within the hour.
 
-### B34 · gap · file-access, event-documents · open
+### B34 · gap · file-access, event-documents · fixed @14c173d
 
-File cleanup runs only from the row-deletion signal, and two paths bypass it.
-
-- Replacing a file's upload in an inline keeps the row but stores the new object under a new key; the previous object is orphaned in the bucket with nothing pointing at it.
-- Deleting an event or a session does not delete its `File` rows at all: `Event` and `Session` have no `FilesMixin`, so no `GenericRelation` cascades and the `post_delete` signal never fires. The row's `content_object` becomes `None`, a public orphan stays downloadable at `/files/<path>`, and the S3 object stays in the bucket.
-- No command sweeps orphans (`clearcache` only clears the cache).
-  Evidence: bjorn-reveng-ai:reveng_ai/models/rel/files.py:71, bjorn-reveng-ai:reveng_ai/models/rel/files.py:185-195, bjorn-reveng-ai:reveng_ai/services/s3.py:51-59, bjorn-reveng-ai:reveng_ai/models/events.py:90, bjorn-reveng-ai:reveng_ai/models/events.py:359, bjorn-reveng-ai:reveng_ai/models/contents.py:45, bjorn-reveng-ai:reveng_ai/models/documents.py:10
-  Settle: proven — upload a file, replace the upload in the same inline row, save, then list the bucket: both objects remain. Separately, deleting an event with a session file leaves the `File` row (`File.objects.get(pk=…).content_object is None`) while deleting a post removes its file row; add `FilesMixin` to `Session` (the event cascade then reaches it) or an explicit `post_delete`, delete the old object on replacement, and add an orphan sweep.
+Replaced uploads delete the previous object on commit, Event/Session deletion cascades File rows and stored objects, dangling rows are refused and swept, and `cleanup_orphaned_files` handles leftovers.
 
 ### B2 · question · platform, file-access, event-documents · open
 
@@ -86,56 +80,33 @@ Settle: Confirm `UGENT_TENANT_ID` is set to the UGent tenant in production; if i
 
 ## Findings — P2: correctness and data integrity
 
-### B12 · gap · event-registration, event-documents, site-content · open
+### B12 · gap · event-registration, event-documents, site-content · fixed @14c173d
 
-Emails are sent synchronously in the request, with no failure handling, and nothing validates the rendered result before it is used.
-
-- Registration: the registration is saved, then the confirmation email is sent. An SMTP error returns 500 even though the registration exists. A retry hits the duplicate-email error.
-- Documents notification: now queued as a single Huey batch; per-recipient failures are isolated and logged (9b66709).
-- A registrant name containing a line break makes the mail library raise `ValueError` before sending, so the request 500s after the registration was saved (confirmed).
-- Admin validation accepts a template body that is not valid Django syntax (`{% if %}`); rendering raises `TemplateSyntaxError`, so the next registration 500s (confirmed).
-  Evidence: bjorn-reveng-ai:reveng_ai/site/views/registration.py:72-85, bjorn-reveng-ai:reveng_ai/site/admin/events.py:303-310, bjorn-reveng-ai:reveng_ai/services/email.py:24-30, bjorn-reveng-ai:reveng_ai/models/emails.py:39-49, bjorn-reveng-ai:reveng_ai/models/emails.py:61
-  Settle: Simulate an SMTP failure, then submit a name with a newline and save a broken template. Queue the emails through huey, validate the templates on save, and isolate per-recipient failures.
+Email templates reject forbidden tags and invalid syntax, cannot call model methods, and confirmation-send failures are logged and reported without failing the saved registration.
 
 ### B6 · bug · event-documents · fixed @b808509
 
 Migration 0010 seeds the `registration.documents_available` template idempotently.
 
-### B13 · gap · event-registration · open
+### B13 · gap · event-registration · fixed @14c173d
 
-The calendar download mishandles three edge cases.
-
-- It contains only the registrant's sessions. For an event without sessions, "Add to calendar" downloads an empty calendar.
-- A legacy registration with no event (the model documents the nullable FK for pre-Event rows) 500s the view at `registration.event.location_display`; the manage page guards the same field, the calendar does not.
-- Every download mints a fresh UID per event, so re-importing the same .ics duplicates the entries instead of updating them.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/views/registration.py:198-230, bjorn-reveng-ai:reveng_ai/site/views/registration.py:209-223, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:31-47, bjorn-reveng-ai:reveng_ai/site/templates/registration/manage.html:7-14
-  Settle: proven — register for a session-less event and open the .ics (200, no `VEVENT`); a `Registration` with `event=None` raises `AttributeError` on the calendar URL (500); two downloads of the same registration return different `UID`s. Fall back to the event dates, guard the null event, and pass a stable `uid` (e.g. `<event uuid>-<session pk>`).
+The calendar falls back to the event dates only when the event has no sessions, returns 404 for eventless registrations, and uses stable UIDs across downloads.
 
 ### B5 · bug · event-registration · fixed @0fda7a4
 
 Promotion queues an email to the registrant with the manage link.
 
-### B11 · gap · event-registration · open
+### B11 · gap · event-registration · fixed @14c173d
 
-Waitlisted registrants are only promoted when a spot holder is deleted. If staff raise `max_participants`, nobody is promoted, and the waitlist stays put until someone cancels.
-
-- Nothing on the event save path calls promotion; there is no signal or admin hook.
-- Staff cannot fix a stalled waitlist by hand either: `has_spot` is read-only in the registration admin, and there is no promote action.
-  Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:302-319, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:84-91, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:66, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:69
-  Settle: Raise the limit on a full event with a waitlist and check `has_spot`. Call promotion when `max_participants` grows and add an admin promote action.
+Increasing or removing the participant limit promotes waitlisted registrants from the admin save path, and a permission-checked dialog action promotes manually.
 
 ### B9 · bug · event-registration · fixed @4ef4922
 
 Capacity and promotion re-read the event under `select_for_update()`.
 
-### B14 · gap · event-registration · open
+### B14 · gap · event-registration · fixed @14c173d
 
-The registration admin declares `sessions` in `Meta.fields` but leaves it out of the fieldsets, so staff can neither see nor change which sessions a registrant attends. The only way to see them is the Excel export.
-
-- Because `event` is editable while `sessions` is not revalidated, moving a registration to another event leaves the old event's sessions attached — wrong session columns in the reports, and for a signed-in user with that email, continued access to the old event's session files.
-- A moved registration also keeps its spot: `has_spot` is only computed when the row is created, so moving it to a full event overbooks that event.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:33, bjorn-reveng-ai:reveng_ai/site/admin/event_registrations.py:67-72, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:48-53, bjorn-reveng-ai:reveng_ai/models/event_registrations.py:74-82, bjorn-reveng-ai:reveng_ai/models/rel/files.py:119-121, bjorn-reveng-ai:reveng_ai/models/events.py:425-446
-  Settle: Open a registration with sessions in admin (no `sessions` input is rendered); then change its event and re-open it. Add `sessions` to a fieldset and, on an event change, revalidate the sessions and recompute `has_spot`.
+Registration admin exposes sessions, scopes them to the selected event, revalidates sessions and capacity on event moves, adds required sessions, and promotes the old event waitlist.
 
 ### B28 · bug · events, event-registration · fixed @ff29e46
 
@@ -161,18 +132,13 @@ Migration 0011 seeds the `django_site` row from `SITE_URL`.
 
 The event detail page titles itself with the event name.
 
-### B15 · gap · events · open
+### B15 · gap · events · fixed @14c173d
 
-Event validation only rejects registration on external events. End date before start date, session end before start, and sessions outside the event dates are all accepted.
-Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:159-163, bjorn-reveng-ai:reveng_ai/models/events.py:379-380
-Settle: Save an event that ends before it starts. Validate the date order in `Event.clean()` and in `Session.clean()`.
+Event and session validation rejects reversed ranges and sessions outside the edited event's dates.
 
-### B32 · gap · shared-documents · open
+### B32 · gap · shared-documents · fixed @14c173d
 
-`Folder.parent` has no cycle guard. Setting a folder's parent to itself or to one of its descendants is accepted; `Folder.__str__` then recurses. The private-area breadcrumb walk now stops on repeated ancestors, so the folder page returns, but admin pages rendering the folder can still recurse.
-
-Evidence: bjorn-reveng-ai:reveng_ai/models/documents.py:24-31, bjorn-reveng-ai:reveng_ai/models/documents.py:46-49, bjorn-reveng-ai:reveng_ai/site/views/private.py:96-113
-Settle: proven — `full_clean()` accepts a self-parent and `str()` raises `RecursionError`; the breadcrumb walk has a visited guard, but self/descendant parents should also be rejected in `clean()`.
+`Folder.clean()` rejects self-parent and descendant-parent assignments before a cycle can be saved.
 
 ### B10 · bug · event-registration · fixed @9f3434e
 
@@ -189,49 +155,29 @@ CI does not run the checks AGENTS.md promises. The only workflow runs pytest wit
   Evidence: bjorn-reveng-ai:.github/workflows/tests_py.yml:24-30, bjorn-reveng-ai:reveng_ai/settings/test.py:25-41, bjorn-reveng-ai:AGENTS.md:38, bjorn-reveng-ai:AGENTS.md:53
   Settle: Add `ruff format --check`, `ruff check` and `makemigrations --check` steps to the workflow; both checks pass locally today.
 
-### B17 · drift · discoverability, blog, publications · open
+### B17 · drift · discoverability, blog, publications · fixed @14c173d
 
-The blog and publications pages are only partly wired into the agent layer, although the spec requires all three pieces.
-
-- JSON-LD serializers for posts, post lists, publications and publication lists are wired into their views; remaining gaps are the missing `llms_kind` / `llms_description` metadata and Markdown representations.
-- Neither page sets `llms_kind` / `llms_description`, so `/llms.txt` files them under a bare "general" heading with no description.
-- Their Markdown representation is missing: there is no `.md` template for them and the optional `markdownify` dependency is not installed, so `Accept: text/markdown` returns 501 for the blog list, a post page and the publications page.
-  Evidence: bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/contents.py:70, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:13, bjorn-reveng-ai:reveng_ai/site/schemas/publications.py:68, bjorn-reveng-ai:reveng_ai/site/views/posts.py:12-16, bjorn-reveng-ai:reveng_ai/site/views/publications.py:10-14, bjorn-reveng-ai:reveng_ai/site/templates/base.html:9-13, bjorn-reveng-ai:pyproject.toml:7-23
-  Settle: proven — `Accept: text/markdown` returns 200 for the homepage and event pages, 501 for `/blog/`, `/blog/<pk>/<slug>/` and `/publications/`; `/llms.txt` lists both under `## general` with no description. Add the markdown extra (or `.md` templates) and set the `llms` metadata.
+Blog list/detail and publications pages have Markdown templates that preserve Markdown bodies, include empty states, and expose `llms.txt` kind/description metadata.
 
 ### B37 · bug · discoverability, events · fixed @a7cbd2f
 
 Workshop detail graphs keep `EducationEvent`.
 
-### B26 · gap · event-documents, file-access · open
+### B26 · gap · event-documents, file-access · fixed @14c173d
 
-Staff cannot mark a session file public or restrict it to groups: the session file inline exposes only file and label, and there is no standalone file admin. Every session file is therefore private with no groups — visible only to participants and the support group — although the event page, the private area and the specs all support public and group-restricted session files (tests create those directly in the database).
-Evidence: bjorn-reveng-ai:reveng_ai/site/admin/events.py:39-43, bjorn-reveng-ai:reveng_ai/site/admin/inlines.py:9-15, bjorn-reveng-ai:reveng_ai/models/rel/files.py:75-81, bjorn-reveng-ai:tests/test_events.py:587-603
-Settle: Open an event's session file tab and look for the visibility controls; if absent, add `is_public` / `allowed_groups` to the inline or register a file admin.
+Session-file admin inlines expose the public flag and allowed groups alongside the file and label.
 
-### B18 · gap · discoverability · open
+### B18 · gap · discoverability · fixed @14c173d
 
-`robots.txt` exists in the repo, but no route or static root serves it. Its content is also stale: it disallows paths this site doesn't have (`/sc/`, `/sympa/`, `/images/`, `/files/private/`) and points the sitemap at `www.reveng-ai.be`, while production defaults to `revengai.ugent.be`.
-Evidence: bjorn-reveng-ai:reveng_ai/site/www/robots.txt:5-12, bjorn-reveng-ai:reveng_ai/urls.py:11-16, bjorn-reveng-ai:reveng_ai/settings/base.py:150-159, bjorn-reveng-ai:reveng_ai/settings/production.py:27-34
-Settle: Request `/robots.txt` in production. Route it and rewrite the rules and sitemap URL for this site.
+`/robots.txt` is served by a view with the current admin/account rules and sitemap URL.
 
-### B30 · gap · event-registration · open
+### B30 · gap · event-registration · fixed @14c173d
 
-The Excel reports mishandle two edge cases.
+The sessions export warns when there are no sessions, and case-insensitively unique sheet names keep the local time range within Excel's 31-character limit.
 
-- An event with registrations but no sessions produces a Sessions report (and a sheet in the Full report) containing one empty worksheet named "Sheet": the export guard only checks registrations, and `build_workbook` never creates or reports a sheet-less workbook.
-- Long session titles are cut to Excel's 31-character limit, which drops the local time range the spec requires. Two titles sharing that 31-character prefix collide; openpyxl appends " 1", producing a 32-character title and warning that some applications may not be able to read the file.
-  Evidence: bjorn-reveng-ai:reveng_ai/services/excel.py:39-45, bjorn-reveng-ai:reveng_ai/services/excel.py:75-95, bjorn-reveng-ai:reveng_ai/services/reports/events.py:139-142, bjorn-reveng-ai:reveng_ai/services/reports/events.py:144-150, bjorn-reveng-ai:reveng_ai/site/admin/events.py:258-262
-  Settle: proven — the sessions export for a registration-only event yields `["Sheet"]`; two long-titled sessions yield `['A very long session title that ', 'A very long session title that 1']` plus an openpyxl warning. Show "No sessions to export" and build unique names (e.g. title prefix + time + index).
+### B24 · gap · events, event-registration · fixed @14c173d
 
-### B24 · gap · events, event-registration · open
-
-Fee configuration is only partly honoured. Early-bird deadline and prices can be set in the event admin and round-trip through the JSON payload, but nothing reads them: the event page, the registration page and the structured data always show or quote the regular and student fees. `is_free` also looks only at the regular fee, so an event with a free regular fee and a paid student fee renders as free and quotes no offer.
-
-- Early-bird values: written by the admin form, read by nothing else (only the admin form and one round-trip test mention them).
-- `is_free` ignores the student fee.
-  Evidence: bjorn-reveng-ai:reveng_ai/models/events.py:33-45, bjorn-reveng-ai:reveng_ai/models/events.py:197-203, bjorn-reveng-ai:reveng_ai/site/admin/events.py:64-71, bjorn-reveng-ai:reveng_ai/site/admin/events.py:181-186, bjorn-reveng-ai:reveng_ai/site/templates/events/detail.html:59-63, bjorn-reveng-ai:tests/test_events.py:407-416
-  Settle: Set an early-bird price with a deadline in the past and see whether any page mentions it. Read the early-bird values in the page/schema and include the student fee in `is_free`.
+Early-bird and student fees are read by the event page and JSON-LD, and `is_free` considers both current fees.
 
 ### B16 · gap · event-documents · open
 
