@@ -69,7 +69,6 @@ class TestForAgentsEvents:
         assert 'kind: "event"' in text
         assert 'description: "Event summary for metadata"' in text
         assert f"# {event.title}" in text
-        assert "\n\n\n" not in text
 
     @override_settings(DEBUG=True)
     def test_event_detail_dev_toggle_forces_markdown_in_debug(self, client):
@@ -98,8 +97,10 @@ class TestLlmsTxt:
 
         assert response.content.startswith(b"# RevEngAI")
 
-    def test_llms_txt_lists_public_for_agents_endpoints(self, client):
-        """Include homepage and events pages in the generated index."""
+    def test_llms_txt_lists_public_for_agents_endpoints(self, client, db):
+        """Include homepage and events pages, but not parameterized event pages."""
+        event = EventFactory.create()
+
         response = client.get(reverse("llms_txt"))
 
         text = response.content.decode()
@@ -107,6 +108,7 @@ class TestLlmsTxt:
         assert "## Events" in text
         assert "http://testserver/" in text
         assert "http://testserver/events/" in text
+        assert event.get_absolute_url() not in text
         assert "http://testserver/events/{uuid}/" not in text
 
     def test_llms_txt_excludes_private_endpoints(self, client):

@@ -41,13 +41,15 @@ class TestEmailService:
 
     def test_send_documents_available_emails_isolates_failures(self):
         event = EventFactory.create()
-        failing = RegistrationFactory.create(event=event)
-        succeeding = RegistrationFactory.create(event=event)
+        failing = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
+        succeeding = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=True)
 
-        with patch("reveng_ai.services.email.send_mail", side_effect=[RuntimeError("smtp down"), None]):
+        with patch("reveng_ai.services.email.send_mail", side_effect=[RuntimeError("smtp down"), None]) as send_mail:
             sent = send_documents_available_emails([failing, succeeding])
 
         assert sent == 1
+        assert send_mail.call_count == 2
+        assert send_mail.call_args.kwargs["recipient_list"] == [succeeding.email]
 
     def test_template_is_loaded_once_for_batch(self, django_assert_num_queries):
         event = EventFactory.create()

@@ -1,5 +1,6 @@
 """Tests for the registration flow."""
 
+import re
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from reveng_ai.models import Registration, Session
-from reveng_ai.models.event_registrations import RESEND_CONFIRMATION_SALT
+from reveng_ai.models.event_registrations import EVENT_REGISTRATION_ACCESS_SALT, RESEND_CONFIRMATION_SALT
 from reveng_ai.site.views.registration import RESEND_COOLDOWN_SECONDS
 from tests import EventFactory, RegistrationFactory, SessionFactory
 
@@ -207,14 +208,42 @@ class TestRegistrationFlow:
         assert registration.name == "Updated Name"
         assert b"Your registration has been updated." in response.content
 
-    def test_registration_deletion(self):
-        registration = RegistrationFactory.create()
+    def test_manage_page_shows_waitlist_notice_and_links(self):
+        event = EventFactory.create(is_open=True, max_participants=1)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+        registration = RegistrationFactory.create(event=event, name="Waitlisted Person", is_confirmed=True)
+        assert registration.has_spot is False
         client = Client()
 
-        response = client.post(reverse("registration_delete", kwargs={"uuid": registration.uuid}))
+        response = client.get(reverse("registration_manage", kwargs={"uuid": registration.uuid}))
+
+        body = response.content.decode()
+        assert response.status_code == 200
+        assert "You are currently on the waiting list. We will notify you if a spot becomes available." in body
+        assert event.get_absolute_url() in body
+        assert reverse("registration_calendar", kwargs={"uuid": registration.uuid}) in body
+        match = re.search(r"\?rt=([^\s\"')]+)", body)
+        assert match is not None
+        assert signing.loads(match.group(1), salt=EVENT_REGISTRATION_ACCESS_SALT) == str(registration.uuid)
+
+    def test_registration_deletion(self, django_capture_on_commit_callbacks):
+        event = EventFactory.create(max_participants=1)
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        waitlisted = RegistrationFactory.create(event=event, is_confirmed=True)
+        assert waitlisted.has_spot is False
+        client = Client()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(reverse("registration_delete", kwargs={"uuid": registration.uuid}))
 
         assert response.status_code == 302
-        assert Registration.objects.count() == 0
+        assert response.url == reverse("registration_deleted")
+        assert not Registration.objects.filter(pk=registration.pk).exists()
+        waitlisted.refresh_from_db()
+        assert waitlisted.has_spot is True
+        promotion_mail = [email for email in mail.outbox if email.to == [waitlisted.email]]
+        assert len(promotion_mail) == 1
+        assert "spot" in promotion_mail[0].subject.lower()
 
     def test_success_page(self):
         registration = RegistrationFactory.create()
@@ -443,9 +472,9 @@ class TestSessionSelection:
         registration = Registration.objects.first()
         assert optional in registration.sessions.all()
 
-    def test_private_session_hidden_without_code(self):
+    def test_private_session_lists_without_revealing_invite_code(self):
         event = EventFactory.create(is_open=True)
-        SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
         client = Client()
 
         response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
@@ -453,6 +482,7 @@ class TestSessionSelection:
         assert response.status_code == 200
         assert b"Secret Session" in response.content
         assert b"Invitation-only sessions" in response.content
+        assert private.invite_code not in response.content.decode()
 
     def test_private_session_registered_with_code(self):
         event = EventFactory.create(is_open=True)
@@ -515,7 +545,7 @@ class TestSessionSelection:
 
     def test_private_session_shown_in_event_detail(self):
         event = EventFactory.create(is_open=True)
-        SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
+        private = SessionFactory.create(event=event, visibility=Session.Visibility.PRIVATE, title="Secret Session")
         SessionFactory.create(event=event, visibility=Session.Visibility.REQUIRED, title="Public Session")
         client = Client()
 
@@ -523,6 +553,8 @@ class TestSessionSelection:
 
         assert b"Public Session" in response.content
         assert b"Secret Session" in response.content
+        assert b"(invitation only)" in response.content
+        assert private.invite_code not in response.content.decode()
 
     def test_no_sessions_fieldset_when_none_selectable(self):
         event = EventFactory.create(is_open=True)

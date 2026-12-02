@@ -112,16 +112,18 @@ class TestMediaFileView:
         client = Client()
         client.force_login(user)
 
-        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()) as s3_fetch:
             denied = client.get(file_obj.url)
 
+        s3_fetch.assert_not_called()
         assert denied.status_code == 403
 
         EmailAddress.objects.filter(user=user).update(verified=True)
 
-        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()):
+        with patch("reveng_ai.site.views.files.get_s3_response", return_value=_s3_response()) as s3_fetch:
             allowed = client.get(file_obj.url)
 
+        s3_fetch.assert_called_once_with(file_obj.file.name)
         assert allowed.status_code == 200
 
     def test_public_file_streams_without_shared_cache(self):
@@ -136,7 +138,7 @@ class TestMediaFileView:
         assert b"".join(response.streaming_content) == b"content"
         assert response["Cache-Control"] == "private, max-age=3600"
 
-    def test_public_to_private_flip_is_not_served_from_cache(self):
+    def test_public_to_private_flip_updates_cache_headers(self):
         group = Group.objects.create(name="Members")
         folder = FolderFactory.create()
         folder.allowed_groups.add(group)

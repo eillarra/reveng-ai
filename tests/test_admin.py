@@ -1,6 +1,6 @@
 """Smoke tests for the Unfold-based Django admin: pages render without template errors."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from unittest.mock import patch
 
@@ -168,14 +168,17 @@ class TestAdminSmoke:
         ("action_name", "expected_sheets"),
         [
             ("export_registrations_action", ["Registrations"]),
-            ("export_sessions_action", ["Morning Session"]),
-            ("export_full_action", ["Registrations", "Morning Session"]),
+            ("export_sessions_action", ["Morning Session (0900–1100)"]),
+            ("export_full_action", ["Registrations", "Morning Session (0900–1100)"]),
         ],
     )
     def test_export_actions_return_excel(self, admin_client, action_name, expected_sheets):
         event = EventFactory.create()
         registration = RegistrationFactory.create(event=event, name="Test User")
-        session = SessionFactory.create(event=event, title="Morning Session")
+        start_at = datetime(2026, 1, 15, 8, 0, tzinfo=UTC)
+        session = SessionFactory.create(
+            event=event, title="Morning Session", start_at=start_at, end_at=start_at + timedelta(hours=2)
+        )
         registration.sessions.add(session)
 
         response = admin_client.get(f"/admin/reveng_ai/event/{event.pk}/{action_name}/")
@@ -183,9 +186,7 @@ class TestAdminSmoke:
         assert response.status_code == 200
         assert response["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         sheetnames = load_workbook(BytesIO(response.content)).sheetnames
-        assert len(sheetnames) == len(expected_sheets)
-        for expected, actual in zip(expected_sheets, sheetnames, strict=True):
-            assert actual.startswith(expected)
+        assert sheetnames == expected_sheets
 
     def test_export_actions_require_staff(self, client):
         event = EventFactory.create()
@@ -232,20 +233,28 @@ class TestAdminSmoke:
 
     def test_event_changelist_shows_computed_registration_status(self, admin_client):
         """The list shows the real, deadline-aware status, not just the raw is_open toggle."""
+        today = timezone.localdate()
         still_open = EventFactory.create(
             is_open=True,
-            start_date=date.today() + timedelta(days=5),
-            end_date=date.today() + timedelta(days=6),
+            start_date=today + timedelta(days=5),
+            end_date=today + timedelta(days=6),
             registration_deadline=None,
         )
         closed_by_end_date = EventFactory.create(
             is_open=True,
-            start_date=date.today() - timedelta(days=10),
-            end_date=date.today() - timedelta(days=9),
+            start_date=today - timedelta(days=10),
+            end_date=today - timedelta(days=9),
             registration_deadline=None,
+        )
+        closed_by_deadline = EventFactory.create(
+            is_open=True,
+            start_date=today + timedelta(days=5),
+            end_date=today + timedelta(days=6),
+            registration_deadline=timezone.now() - timedelta(hours=1),
         )
         assert still_open.is_registration_open is True
         assert closed_by_end_date.is_registration_open is False
+        assert closed_by_deadline.is_registration_open is False
 
         response = admin_client.get("/admin/reveng_ai/event/")
 
@@ -257,6 +266,7 @@ class TestAdminSmoke:
 
         assert 'title="True"' in status_near(still_open.title)
         assert 'title="False"' in status_near(closed_by_end_date.title)
+        assert 'title="False"' in status_near(closed_by_deadline.title)
 
 
 @pytest.mark.django_db

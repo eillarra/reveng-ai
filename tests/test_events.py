@@ -357,16 +357,19 @@ class TestCapacityAndWaitlist:
         reg = RegistrationFactory.create(event=None)
         assert reg.has_spot is True
 
-    def test_promote_on_delete(self):
+    def test_promote_on_delete(self, email_templates, django_capture_on_commit_callbacks):
         event = EventFactory.create(max_participants=1)
         first = RegistrationFactory.create(event=event, is_confirmed=True)
         second = RegistrationFactory.create(event=event, is_confirmed=True)
 
         assert second.has_spot is False
 
-        first.delete()
+        with django_capture_on_commit_callbacks(execute=True):
+            first.delete()
+
         second.refresh_from_db()
         assert second.has_spot is True
+        assert second.email in mail.outbox[-1].to
 
     def test_promote_respects_order(self):
         event = EventFactory.create(max_participants=1)
@@ -683,27 +686,72 @@ class TestEventViews:
         assert b"Upcoming Event" in response.content
 
     def test_event_list_separates_past_and_upcoming(self):
-        today = timezone.now().date()
-        EventFactory.create(
-            title="Past One",
+        today = timezone.localdate()
+        past_older = EventFactory.create(
+            title="Past Older",
             start_date=today - timedelta(days=10),
-            end_date=today - timedelta(days=5),
+            end_date=today - timedelta(days=9),
         )
-        EventFactory.create(title="Future One")
-        client = Client()
-        response = client.get(reverse("event_list"))
-        content = response.content.decode()
-        assert "Past One" in content
-        assert "Future One" in content
+        past_yesterday = EventFactory.create(
+            title="Past Yesterday",
+            start_date=today - timedelta(days=2),
+            end_date=today - timedelta(days=1),
+        )
+        upcoming_today = EventFactory.create(title="Upcoming Today", start_date=today, end_date=today)
+        upcoming_later = EventFactory.create(
+            title="Upcoming Later",
+            start_date=today + timedelta(days=5),
+            end_date=today + timedelta(days=6),
+        )
+
+        response = Client().get(reverse("event_list"))
+
+        assert list(response.context["upcoming_events"]) == [upcoming_today, upcoming_later]
+        assert list(response.context["past_events"]) == [past_yesterday, past_older]
+
+        visible = response.content.decode().split("</script>", 1)[-1]
+        assert (
+            visible.index("Upcoming Events")
+            < visible.index("Upcoming Today")
+            < visible.index("Upcoming Later")
+            < visible.index("Past Events")
+            < visible.index("Past Yesterday")
+            < visible.index("Past Older")
+        )
+
+    def test_event_list_shows_empty_upcoming_message(self):
+        today = timezone.localdate()
+        EventFactory.create(
+            title="Past Event",
+            start_date=today - timedelta(days=2),
+            end_date=today - timedelta(days=1),
+        )
+
+        response = Client().get(reverse("event_list"))
+
+        assert b"No upcoming events at the moment." in response.content
 
     def test_event_detail_page(self):
-        event = EventFactory.create(title="Kick-off")
+        place = PlaceFactory.create(
+            name="Technicum",
+            address="Sint-Pietersnieuwstraat 41",
+            postal_code="9000",
+            city="Ghent",
+            country="BE",
+            description="Venue **notes**",
+        )
+        event = EventFactory.create(title="Kick-off", place=place)
         client = Client()
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
         assert response.status_code == 200
         assert b"Kick-off" in response.content
         assert f"<title>{event.title} — RevEngAI</title>".encode() in response.content
         assert "no-cache" in response["Cache-Control"]
+        assert b"Technicum" in response.content
+        assert b"Sint-Pietersnieuwstraat 41" in response.content
+        assert b"9000 Ghent" in response.content
+        assert b"BE" in response.content
+        assert b"<strong>notes</strong>" in response.content
 
     def test_event_detail_escapes_title(self):
         event = EventFactory.create(title="<script>alert(1)</script>")
@@ -860,7 +908,7 @@ class TestEventViews:
         registration.sessions.add(session)
         access_token = signing.dumps(
             {"file": str(file_obj.uuid), "registration": str(registration.uuid)},
-            salt="registration-file-access",
+            salt=REGISTRATION_FILE_ACCESS_SALT,
         )
 
         mock_s3 = SimpleNamespace(
@@ -887,9 +935,13 @@ class TestEventViews:
             is_public=False,
         )
 
-        client = Client()
-        response = client.get(reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": "bad-token"})
+        with patch("reveng_ai.site.views.files.get_s3_response") as s3_fetch:
+            client = Client()
+            response = client.get(
+                reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": "bad-token"}
+            )
 
+        s3_fetch.assert_not_called()
         assert response.status_code == 403
 
     def test_registration_media_file_rejects_valid_token_for_other_file(self):
@@ -917,11 +969,12 @@ class TestEventViews:
 
         with patch(
             "reveng_ai.site.views.files.get_s3_response", return_value=SimpleNamespace(raw=iter([b""]), headers={})
-        ):
+        ) as s3_fetch:
             response = Client().get(
                 reverse("registration_media_file", kwargs={"uuid": requested_file.uuid}), {"t": access_token}
             )
 
+        s3_fetch.assert_not_called()
         assert response.status_code == 403
 
     def test_registration_media_file_rejects_token_when_registration_not_in_session(self):
@@ -940,15 +993,17 @@ class TestEventViews:
         registration.sessions.add(allowed_session)
         access_token = signing.dumps(
             {"file": str(blocked_file.uuid), "registration": str(registration.uuid)},
-            salt="registration-file-access",
+            salt=REGISTRATION_FILE_ACCESS_SALT,
         )
 
-        client = Client()
-        response = client.get(
-            reverse("registration_media_file", kwargs={"uuid": blocked_file.uuid}),
-            {"t": access_token},
-        )
+        with patch("reveng_ai.site.views.files.get_s3_response") as s3_fetch:
+            client = Client()
+            response = client.get(
+                reverse("registration_media_file", kwargs={"uuid": blocked_file.uuid}),
+                {"t": access_token},
+            )
 
+        s3_fetch.assert_not_called()
         assert response.status_code == 403
 
 

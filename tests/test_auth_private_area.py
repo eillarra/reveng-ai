@@ -1,5 +1,6 @@
 """Authentication URL and private area access tests."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -236,21 +237,23 @@ class TestPrivateArea:
         assert b"Folder A" in response.content
 
     def test_private_events_lists_all_events_with_date_prefix(self, client):
-        visible_event = EventFactory.create(title="Visible Event")
-        SessionFactory.create(event=visible_event)
-        hidden_event = EventFactory.create(title="Hidden Event")
-        SessionFactory.create(event=hidden_event)
+        older_event = EventFactory.create(
+            title="Older Event", start_date=date(2026, 1, 5), end_date=date(2026, 1, 6)
+        )
+        newer_event = EventFactory.create(
+            title="Newer Event", start_date=date(2026, 2, 3), end_date=date(2026, 2, 4)
+        )
 
         user = UserFactory.create(email="member@ugent.be")
         client.force_login(user)
 
         response = client.get(reverse("private_events"))
 
+        body = response.content.decode()
         assert response.status_code == 200
-        assert visible_event.start_date.strftime("%y%m%d").encode() in response.content
-        assert hidden_event.start_date.strftime("%y%m%d").encode() in response.content
-        assert b"Visible Event" in response.content
-        assert b"Hidden Event" in response.content
+        assert "260105 Older Event" in body
+        assert "260203 Newer Event" in body
+        assert body.index(newer_event.title) < body.index(older_event.title)
 
     def test_private_event_files_shows_accessible_files_grouped_by_session(self, client):
         event = EventFactory.create(title="Kick-off")
