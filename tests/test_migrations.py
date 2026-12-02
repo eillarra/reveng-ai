@@ -59,9 +59,9 @@ class TestSiteSeed:
     @pytest.mark.parametrize(
         ("site_url", "site_id", "expected_domain"),
         [
-            ("https://reveng-ai.ugent.be", 1, "reveng-ai.ugent.be"),
+            ("https://example.org", 1, "example.org"),
             ("http://localhost:8000", 2, "localhost:8000"),
-            ("reveng-ai.ugent.be", 3, "reveng-ai.ugent.be"),
+            ("example.org", 3, "example.org"),
             ("localhost:8000", 4, "localhost:8000"),
         ],
     )

@@ -24,11 +24,14 @@ SECRET_KEY = _secret_key
 
 
 DEBUG = False
-_allowed_hosts = [os.environ.get("DJANGO_ALLOWED_HOST", "reveng-ai.ugent.be")]
+_site_host = (os.environ.get("DJANGO_ALLOWED_HOST") or "").strip() or "revengai.ugent.be"
+if "://" in _site_host or "/" in _site_host:
+    raise ImproperlyConfigured(f"DJANGO_ALLOWED_HOST must be a bare hostname (got {_site_host!r}).")
+_allowed_hosts = [_site_host]
 if nomad_ip := os.environ.get("NOMAD_IP_http"):  # noqa: SIM112 -- Nomad names it after the port label.
     _allowed_hosts.append(nomad_ip)
 ALLOWED_HOSTS = tuple(_allowed_hosts)
-SITE_URL = f"https://{os.environ.get('DJANGO_ALLOWED_HOST', 'reveng-ai.ugent.be')}"
+SITE_URL = f"https://{_site_host}"
 MEDIA_ROOT = "/storage/media/"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

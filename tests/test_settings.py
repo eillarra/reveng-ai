@@ -54,6 +54,8 @@ def _import_production(
     monkeypatch.delenv("REDIS_HUEY_DB", raising=False)
     monkeypatch.delenv("SENTRY_DJANGO_DSN", raising=False)
     monkeypatch.delenv("SENTRY_DSN", raising=False)
+    monkeypatch.delenv("DJANGO_ALLOWED_HOST", raising=False)
+    monkeypatch.delenv("NOMAD_IP_http", raising=False)
     for key, value in env.items():
         if value is None:
             monkeypatch.delenv(key, raising=False)
@@ -98,6 +100,50 @@ def test_production_sentry_init_options_are_supported(monkeypatch: pytest.Monkey
     assert data_collection["cookies"] == {"mode": "off"}
     assert data_collection["url_query_params"] == {"mode": "off"}
     assert data_collection["http_headers"]["request"]["mode"] == "denylist"
+
+
+@pytest.mark.parametrize(
+    ("env", "expected_allowed", "expected_site_url"),
+    [
+        ({}, ("revengai.ugent.be",), "https://revengai.ugent.be"),
+        ({"DJANGO_ALLOWED_HOST": ""}, ("revengai.ugent.be",), "https://revengai.ugent.be"),
+        ({"DJANGO_ALLOWED_HOST": "  "}, ("revengai.ugent.be",), "https://revengai.ugent.be"),
+        ({"DJANGO_ALLOWED_HOST": "example.org"}, ("example.org",), "https://example.org"),
+        (
+            {"DJANGO_ALLOWED_HOST": "example.org", "NOMAD_IP_http": "10.0.0.7"},
+            ("example.org", "10.0.0.7"),
+            "https://example.org",
+        ),
+    ],
+)
+def test_production_host_settings_follow_env(
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str | None],
+    expected_allowed: tuple[str, ...],
+    expected_site_url: str,
+) -> None:
+    """``ALLOWED_HOSTS`` and ``SITE_URL`` follow ``DJANGO_ALLOWED_HOST``.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    :param env: environment overrides for the import.
+    :param expected_allowed: expected ``ALLOWED_HOSTS``.
+    :param expected_site_url: expected ``SITE_URL``.
+    """
+    production = _import_production(monkeypatch, **env)
+
+    assert expected_allowed == production.ALLOWED_HOSTS
+    assert expected_site_url == production.SITE_URL
+
+
+@pytest.mark.parametrize("value", ["https://revengai.ugent.be", "revengai.ugent.be/path"])
+def test_production_rejects_a_url_as_allowed_host(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """``DJANGO_ALLOWED_HOST`` is a hostname, not a URL.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    :param value: invalid value for the setting.
+    """
+    with pytest.raises(ImproperlyConfigured, match="bare hostname"):
+        _import_production(monkeypatch, DJANGO_ALLOWED_HOST=value)
 
 
 @pytest.mark.parametrize(

@@ -211,8 +211,8 @@ Settle: Open an event's session file tab and look for the visibility controls; i
 
 ### B18 · gap · discoverability · open
 
-`robots.txt` exists in the repo, but no route or static root serves it. Its content is also stale: it disallows paths this site doesn't have (`/sc/`, `/sympa/`, `/images/`, `/files/private/`) and points the sitemap at `www.reveng-ai.be`, while production defaults to `reveng-ai.ugent.be`.
-Evidence: bjorn-reveng-ai:reveng_ai/site/www/robots.txt:5-12, bjorn-reveng-ai:reveng_ai/urls.py:11-16, bjorn-reveng-ai:reveng_ai/settings/base.py:150-159
+`robots.txt` exists in the repo, but no route or static root serves it. Its content is also stale: it disallows paths this site doesn't have (`/sc/`, `/sympa/`, `/images/`, `/files/private/`) and points the sitemap at `www.reveng-ai.be`, while production defaults to `revengai.ugent.be`.
+Evidence: bjorn-reveng-ai:reveng_ai/site/www/robots.txt:5-12, bjorn-reveng-ai:reveng_ai/urls.py:11-16, bjorn-reveng-ai:reveng_ai/settings/base.py:150-159, bjorn-reveng-ai:reveng_ai/settings/production.py:27-34
 Settle: Request `/robots.txt` in production. Route it and rewrite the rules and sitemap URL for this site.
 
 ### B30 · gap · event-registration · open
