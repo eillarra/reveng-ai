@@ -22,7 +22,7 @@ dependencies = [
   "pydantic",
   "redis[hiredis]",
   "requests",
-  "sentry-sdk[django]",
+  "sentry-sdk",
   "whitenoise",
 ]
 
