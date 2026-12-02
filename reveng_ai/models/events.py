@@ -14,6 +14,7 @@ from django.utils import timezone
 from pydantic import BaseModel as PydanticModel
 
 from .base import BaseModel
+from .rel.files import FilesMixin
 
 
 INVITE_CODE_LENGTH = 8
@@ -93,7 +94,7 @@ class Place(BaseModel):
         return data
 
 
-class Event(BaseModel):
+class Event(FilesMixin, BaseModel):
     """An event that RevEngAI organizes or participates in.
 
     Any event type can be either organized by RevEngAI or external.
@@ -163,8 +164,10 @@ class Event(BaseModel):
         return f"{self.start_date:%y%m%d} {self.title}"
 
     def clean(self) -> None:
-        """Validate that external events don't have registration settings."""
+        """Validate event dates and registration settings."""
         super().clean()
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date must be on or after the start date."})
         if self.is_external and self.is_open:
             raise ValidationError({"is_open": "External events cannot have registration open."})
 
@@ -202,11 +205,44 @@ class Event(BaseModel):
 
     @property
     def is_free(self) -> bool:
-        """Whether the event has no registration fee.
+        """Whether the event currently has no registration fee.
 
-        :returns: True if regular fee is zero.
+        :returns: True when both the current regular and student fees are zero.
         """
-        return self.fees.regular == 0
+        return self.current_regular_fee == 0 and self.current_student_fee == 0
+
+    @property
+    def early_bird_prices_apply(self) -> bool:
+        """Whether early-bird prices apply today.
+
+        :returns: True when a deadline and at least one early-bird price are set
+            and the deadline has not passed.
+        """
+        fees = self.fees
+        has_early_price = fees.early_regular is not None or fees.early_student is not None
+        return has_early_price and fees.early_deadline is not None and timezone.localdate() <= fees.early_deadline
+
+    @property
+    def current_regular_fee(self) -> int:
+        """Regular fee in effect today.
+
+        :returns: Early-bird regular fee when active, else the regular fee.
+        """
+        fees = self.fees
+        if self.early_bird_prices_apply and fees.early_regular is not None:
+            return fees.early_regular
+        return fees.regular
+
+    @property
+    def current_student_fee(self) -> int:
+        """Student fee in effect today.
+
+        :returns: Early-bird student fee when active, else the student fee.
+        """
+        fees = self.fees
+        if self.early_bird_prices_apply and fees.early_student is not None:
+            return fees.early_student
+        return fees.student
 
     @property
     def is_registration_open(self) -> bool:
@@ -325,6 +361,16 @@ class Event(BaseModel):
 
             return waitlisted
 
+    def promote_waitlist(self) -> list[Registration]:
+        """Promote waitlisted registrations while the event has free spots.
+
+        :returns: Registrations promoted in creation order.
+        """
+        promoted: list[Registration] = []
+        while (registration := self.promote_from_waitlist()) is not None:
+            promoted.append(registration)
+        return promoted
+
     def to_schema_org(self) -> dict[str, Any]:
         """Serialize to a schema.org Event object for JSON-LD.
 
@@ -355,10 +401,10 @@ class Event(BaseModel):
 
         fees = self.fees
 
-        if fees.regular:
+        if not self.is_free:
             data["offers"] = {
                 "@type": "Offer",
-                "price": fees.regular,
+                "price": self.current_regular_fee or self.current_student_fee,
                 "priceCurrency": fees.currency,
             }
 
@@ -384,7 +430,7 @@ def _queue_promotion_email(registration_id: int) -> None:
         logger.exception("Failed to queue promotion email for registration %s", registration_id)
 
 
-class Session(BaseModel):
+class Session(FilesMixin, BaseModel):
     """A time block within an event.
 
     Sessions break an event into distinct parts (e.g. a closed morning
@@ -420,6 +466,24 @@ class Session(BaseModel):
 
     def __str__(self) -> str:
         return self.title
+
+    def clean(self) -> None:
+        """Validate session ordering and that the session falls within its event."""
+        super().clean()
+        if self.start_at and self.end_at and self.end_at <= self.start_at:
+            raise ValidationError({"end_at": "Session end must be after the start."})
+
+        if not self.start_at or not self.end_at:
+            return
+
+        event = self.event if (self.event_id or "event" in self._state.fields_cache) else None
+        if event is None or not event.start_date or not event.end_date:
+            return
+
+        start_date = timezone.localtime(self.start_at).date()
+        end_date = timezone.localtime(self.end_at).date()
+        if start_date < event.start_date or end_date > event.end_date:
+            raise ValidationError({"start_at": "Session must fall within the event dates."})
 
     @property
     def is_required(self) -> bool:

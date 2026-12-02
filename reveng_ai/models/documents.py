@@ -1,6 +1,7 @@
 """Document repository models for sharing files with external organisations."""
 
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from .base import BaseModel
@@ -47,3 +48,23 @@ class Folder(FilesMixin, BaseModel):
         if self.parent_id:
             return f"{self.parent} / {self.name}"
         return self.name
+
+    def clean(self) -> None:
+        """Reject parent assignments that would create a folder cycle."""
+        super().clean()
+        if not self.parent_id:
+            return
+
+        if self.pk and self.parent_id == self.pk:
+            raise ValidationError({"parent": "A folder cannot be its own parent."})
+
+        seen: set[int] = set()
+        try:
+            current = self.parent
+        except Folder.DoesNotExist:
+            return
+        while current is not None and current.pk not in seen:
+            if current.pk == self.pk:
+                raise ValidationError({"parent": "A folder cannot be a descendant of itself."})
+            seen.add(current.pk)
+            current = current.parent

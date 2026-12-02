@@ -81,7 +81,11 @@ class TestEventRegistrationsReport:
         reg.sessions.add(session)
 
         sheets = EventRegistrationsReport(event).get_sheets()
-        assert "Workshop A" in sheets[0].headers
+        headers = sheets[0].headers
+        row = sheets[0].rows[0]
+
+        assert "Workshop A" in headers
+        assert row[headers.index("Workshop A")] == "Yes"
 
     def test_report_filename(self):
         event = EventFactory.create(title="My Event")
@@ -168,8 +172,8 @@ class TestEventSessionsReport:
     @pytest.mark.parametrize(
         ("start_at", "expected"),
         [
-            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "Morning (09:00–11:00)"),
-            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "Morning (10:00–12:00)"),
+            (datetime(2026, 1, 15, 8, 0, tzinfo=UTC), "Morning (0900–1100)"),
+            (datetime(2026, 7, 15, 8, 0, tzinfo=UTC), "Morning (1000–1200)"),
         ],
     )
     def test_session_sheet_name_uses_brussels_time(self, start_at, expected):
@@ -179,6 +183,35 @@ class TestEventSessionsReport:
         sheets = EventSessionsReport(event).get_sheets()
 
         assert sheets[0].name == expected
+
+    def test_long_session_titles_keep_time_and_are_unique(self):
+        event = EventFactory.create()
+        start_at = datetime(2026, 1, 15, 8, 0, tzinfo=UTC)
+        title = "A very long session title that does not fit in an Excel tab"
+        for _ in range(2):
+            SessionFactory.create(event=event, title=title, start_at=start_at, end_at=start_at + timedelta(hours=2))
+
+        sheets = EventSessionsReport(event).get_sheets()
+        names = [sheet.name for sheet in sheets]
+
+        assert len(names) == 2
+        assert len(set(names)) == 2
+        assert all("0900–1100" in name for name in names)
+        assert all(len(name) <= 31 for name in names)
+
+        sheetnames = build_workbook(sheets).sheetnames
+        assert len(set(sheetnames)) == 2
+        assert all("0900–1100" in name for name in sheetnames)
+
+    def test_sheet_names_are_case_insensitively_unique(self):
+        event = EventFactory.create()
+        start_at = datetime(2026, 1, 15, 8, 0, tzinfo=UTC)
+        SessionFactory.create(event=event, title="Session", start_at=start_at, end_at=start_at + timedelta(hours=2))
+        SessionFactory.create(event=event, title="session", start_at=start_at, end_at=start_at + timedelta(hours=2))
+
+        sheetnames = build_workbook(EventSessionsReport(event).get_sheets()).sheetnames
+
+        assert len(set(name.casefold() for name in sheetnames)) == 2
 
     def test_report_does_not_query_per_session(self, django_assert_num_queries):
         event = EventFactory.create()
@@ -207,6 +240,14 @@ class TestEventFullReport:
         sheets = EventFullReport(event).get_sheets()
         assert len(sheets) == 2
         assert sheets[0].name == "Registrations"
+
+    def test_full_report_without_sessions_has_only_registrations_sheet(self):
+        event = EventFactory.create()
+        RegistrationFactory.create(event=event)
+
+        sheets = EventFullReport(event).get_sheets()
+
+        assert [sheet.name for sheet in sheets] == ["Registrations"]
 
     def test_full_report_filename(self):
         event = EventFactory.create(title="Demo Day")

@@ -16,6 +16,7 @@ from .registration import (
     RegistrationSuccessView,
     ResendConfirmationView,
 )
+from .robots import RobotsTxtView
 
 
 __all__ = [
@@ -39,5 +40,6 @@ __all__ = [
     "RegistrationManageView",
     "RegistrationSuccessView",
     "ResendConfirmationView",
+    "RobotsTxtView",
     "WebView",
 ]

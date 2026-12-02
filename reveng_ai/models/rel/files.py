@@ -6,13 +6,14 @@ import base64
 import logging
 import os
 import secrets
+from functools import partial
 from typing import TYPE_CHECKING
 
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
-from django.db import models
-from django.db.models.signals import post_delete
+from django.db import models, transaction
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from django.urls import reverse
 from django.utils.text import slugify
@@ -114,6 +115,9 @@ class File(BaseModel):
         :param user: The user requesting access.
         :returns: True if the user is allowed to access the file.
         """
+        if self.content_object is None:
+            return False
+
         if self.is_public:
             return True
 
@@ -153,6 +157,9 @@ class File(BaseModel):
         :param registration: Registration candidate.
         :returns: True if the registration may access this file.
         """
+        if self.content_object is None:
+            return False
+
         if self.is_public:
             return True
 
@@ -182,6 +189,51 @@ class FilesMixin(models.Model):
         abstract = True
 
 
+@receiver(pre_save, sender=File)
+def remember_previous_file_name(sender: type, instance: File, **kwargs: object) -> None:
+    """Remember the stored object key before an update.
+
+    :param sender: The model class that sent the signal.
+    :param instance: The File instance being saved.
+    """
+    if not instance.pk:
+        instance._previous_file_name = ""
+        return
+
+    update_fields = kwargs.get("update_fields")
+    if update_fields is not None and "file" not in update_fields:
+        instance._previous_file_name = ""
+        return
+
+    instance._previous_file_name = sender.objects.filter(pk=instance.pk).values_list("file", flat=True).first() or ""
+
+
+def _delete_stored_object(key: str) -> None:
+    """Delete a stored object, logging failures.
+
+    :param key: Stored object key.
+    """
+    try:
+        delete_s3_object(key)
+    except Exception:
+        logger.warning("Failed to delete S3 object %s", key)
+
+
+@receiver(post_save, sender=File)
+def delete_replaced_file(sender: type, instance: File, created: bool, **kwargs: object) -> None:
+    """Delete the previous stored object when a file upload is replaced.
+
+    :param sender: The model class that sent the signal.
+    :param instance: The File instance that was saved.
+    :param created: Whether this was a new row.
+    """
+    previous_name = getattr(instance, "_previous_file_name", "")
+    if created or not previous_name or previous_name == instance.file.name:
+        return
+
+    transaction.on_commit(partial(_delete_stored_object, previous_name))
+
+
 @receiver(post_delete, sender=File)
 def delete_file_on_delete(sender: type, instance: File, **kwargs: object) -> None:
     """Delete the S3 object when a File record is removed from the database.
@@ -189,7 +241,4 @@ def delete_file_on_delete(sender: type, instance: File, **kwargs: object) -> Non
     :param sender: The model class that sent the signal.
     :param instance: The File instance that was deleted.
     """
-    try:
-        delete_s3_object(instance.file.name)
-    except Exception:
-        logger.warning("Failed to delete S3 object for file %s", instance.pk)
+    transaction.on_commit(partial(_delete_stored_object, instance.file.name))

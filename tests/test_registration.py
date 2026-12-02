@@ -1,7 +1,8 @@
 """Tests for the registration flow."""
 
 import re
-from datetime import timedelta
+import time
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -49,11 +50,19 @@ class TestRegistrationFlow:
         assert response.status_code == 200
         assert event.title.encode() in response.content
 
+    def test_registration_form_404_for_unknown_event(self):
+        response = Client().get(reverse("registration_create", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"}))
+
+        assert response.status_code == 404
+
     def test_registration_form_410_when_closed(self):
         event = EventFactory.create(is_open=False)
         client = Client()
         response = client.get(reverse("registration_create", kwargs={"uuid": event.uuid}))
+
         assert response.status_code == 410
+        assert b"Registration is closed" in response.content
+        assert reverse("event_list").encode() in response.content
 
     def test_registration_post_410_when_closed(self):
         event = EventFactory.create(is_open=False)
@@ -82,15 +91,17 @@ class TestRegistrationFlow:
         client = Client()
         response = client.post(
             self._register_url(event),
-            registration_payload(),
+            registration_payload(email="Jane.Doe@Example.COM"),
         )
 
         assert Registration.objects.count() == 1
 
         registration = Registration.objects.first()
         assert registration.name == "Jane Doe"
+        assert registration.email == "jane.doe@example.com"
         assert registration.event == event
         assert registration.is_confirmed is False
+        assert registration.dietary_requirements.diet == "normal"
         assert response.status_code == 302
         assert str(registration.uuid) in response.url
 
@@ -110,6 +121,22 @@ class TestRegistrationFlow:
         registration = Registration.objects.first()
         assert str(registration.uuid) in email.body
 
+    def test_registration_submission_handles_confirmation_email_failure(self):
+        event = self._open_event()
+        client = Client()
+
+        with patch(
+            "reveng_ai.site.views.registration.send_registration_confirmation",
+            side_effect=RuntimeError("smtp down"),
+        ):
+            response = client.post(self._register_url(event), registration_payload())
+
+        assert response.status_code == 302
+        assert Registration.objects.count() == 1
+        assert "sent=failed" in response.url
+        page = client.get(response.url)
+        assert b"We could not send the confirmation email." in page.content
+
     def test_registration_form_validation(self):
         event = self._open_event()
         client = Client()
@@ -118,6 +145,7 @@ class TestRegistrationFlow:
             registration_payload(name="", email="invalid", affiliation=""),
         )
         assert response.status_code == 200
+        assert {"name", "email", "affiliation"} <= set(response.context["form"].errors)
         assert Registration.objects.count() == 0
 
     def test_duplicate_email_registration_rejected(self):
@@ -135,7 +163,22 @@ class TestRegistrationFlow:
         )
         assert response.status_code == 200
         assert Registration.objects.count() == 1
-        assert "register/resend/" in response.content.decode()
+        body = response.content.decode()
+        assert "This email address is already registered for this event." in body
+        assert "receive your confirmation email again" in body
+
+    def test_duplicate_email_registration_is_case_insensitive(self):
+        event = self._open_event()
+        RegistrationFactory.create(event=event, email="ana@example.org")
+
+        response = Client().post(
+            self._register_url(event),
+            registration_payload(name="Ana", email="Ana@Example.org", affiliation="Example"),
+        )
+
+        assert response.status_code == 200
+        assert Registration.objects.count() == 1
+        assert b"This email address is already registered for this event." in response.content
 
     def test_duplicate_submission_race_resends_existing_confirmation(self):
         event = self._open_event()
@@ -357,13 +400,15 @@ class TestRegistrationFlow:
             "reveng_ai.site.views.registration.send_registration_confirmation",
             side_effect=[RuntimeError("smtp down"), None],
         ) as send_confirmation:
-            with pytest.raises(RuntimeError):
-                client.get(url, {"t": token})
-            client.get(url, {"t": token})
+            first = client.get(url, {"t": token})
+            second = client.get(url, {"t": token})
 
+        assert first.status_code == 302
+        assert "sent=failed" in first.url
+        assert second.status_code == 302
         assert send_confirmation.call_count == 2
 
-    def test_resend_confirmation_rejects_token_for_other_event(self):
+    def test_resend_confirmation_redirects_back_when_token_for_other_event(self):
         registration = RegistrationFactory.create()
         other_event = EventFactory.create()
         client = Client()
@@ -371,7 +416,34 @@ class TestRegistrationFlow:
 
         response = client.get(reverse("registration_resend", kwargs={"uuid": other_event.uuid}), {"t": token})
 
-        assert response.status_code == 404
+        assert response.status_code == 302
+        assert response.url == reverse("registration_create", kwargs={"uuid": other_event.uuid})
+
+    def test_resend_confirmation_redirects_back_when_registration_is_missing(self):
+        event = self._open_event()
+        client = Client()
+        token = signing.dumps("00000000-0000-0000-0000-000000000000", salt=RESEND_CONFIRMATION_SALT)
+
+        response = client.get(reverse("registration_resend", kwargs={"uuid": event.uuid}), {"t": token})
+
+        assert response.status_code == 302
+        assert response.url == reverse("registration_create", kwargs={"uuid": event.uuid})
+
+    def test_resend_confirmation_redirects_back_when_token_expired(self):
+        registration = RegistrationFactory.create()
+        client = Client()
+        token = signing.dumps(str(registration.uuid), salt=RESEND_CONFIRMATION_SALT)
+
+        with patch("django.core.signing.time.time", return_value=time.time() + 3601):
+            response = client.get(
+                reverse("registration_resend", kwargs={"uuid": registration.event.uuid}), {"t": token}
+            )
+
+        assert response.status_code == 302
+        assert response.url == reverse("registration_create", kwargs={"uuid": registration.event.uuid})
+
+    def test_resend_cooldown_is_five_minutes(self):
+        assert RESEND_COOLDOWN_SECONDS == 5 * 60
 
 
 @pytest.mark.django_db
@@ -587,7 +659,7 @@ class TestRegistrationCalendar:
     """Tests for the iCal calendar download."""
 
     def test_calendar_download_returns_ics(self):
-        event = EventFactory.create(is_open=True)
+        event = EventFactory.create(is_open=True, title="Kick-off", summary="Event summary")
         session = SessionFactory.create(event=event, title="Morning Workshop")
         registration = RegistrationFactory.create(event=event, is_confirmed=True)
         registration.sessions.add(session)
@@ -598,11 +670,13 @@ class TestRegistrationCalendar:
         assert response.status_code == 200
         assert response["Content-Type"] == "text/calendar"
         assert "attachment" in response["Content-Disposition"]
-        assert b"VCALENDAR" in response.content
-        assert b"Morning Workshop" in response.content
+        assert response.content.count(b"BEGIN:VEVENT") == 1
+        assert b"SUMMARY:Kick-off: Morning Workshop" in response.content
+        assert b"LOCATION:Online" in response.content
+        assert b"DESCRIPTION:Event summary" in response.content
 
     def test_calendar_download_contains_all_sessions(self):
-        event = EventFactory.create(is_open=True)
+        event = EventFactory.create(is_open=True, title="Kick-off")
         session_a = SessionFactory.create(event=event, title="Session A")
         session_b = SessionFactory.create(event=event, title="Session B")
         registration = RegistrationFactory.create(event=event, is_confirmed=True)
@@ -611,13 +685,61 @@ class TestRegistrationCalendar:
         client = Client()
         response = client.get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
 
-        assert b"Session A" in response.content
-        assert b"Session B" in response.content
+        assert response.content.count(b"BEGIN:VEVENT") == 2
+        assert b"SUMMARY:Kick-off: Session A" in response.content
+        assert b"SUMMARY:Kick-off: Session B" in response.content
 
     def test_calendar_download_404_for_invalid_uuid(self):
         client = Client()
         response = client.get(reverse("registration_calendar", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"}))
         assert response.status_code == 404
+
+    def test_calendar_falls_back_to_event_dates_without_sessions(self):
+        event = EventFactory.create(
+            title="Session-less Event", start_date=date(2026, 5, 20), end_date=date(2026, 5, 21)
+        )
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        response = Client().get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        text = response.content.decode()
+        assert response.status_code == 200
+        assert text.count("BEGIN:VEVENT") == 1
+        assert "SUMMARY:Session-less Event" in text
+        assert "DTSTART;VALUE=DATE:20260520" in text
+        assert "DTEND;VALUE=DATE:20260522" in text
+
+    def test_calendar_returns_404_for_registration_without_event(self):
+        registration = RegistrationFactory.create(event=None)
+
+        response = Client().get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert response.status_code == 404
+
+    def test_calendar_has_no_entries_when_registration_has_no_sessions(self):
+        event = EventFactory.create(title="Event With Sessions")
+        SessionFactory.create(event=event, title="Available Session")
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+
+        response = Client().get(reverse("registration_calendar", kwargs={"uuid": registration.uuid}))
+
+        assert response.status_code == 200
+        assert response.content.count(b"BEGIN:VEVENT") == 0
+
+    def test_calendar_uid_is_stable_across_downloads(self):
+        event = EventFactory.create(title="Stable Event")
+        session = SessionFactory.create(event=event, title="Stable Session")
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+        client = Client()
+        url = reverse("registration_calendar", kwargs={"uuid": registration.uuid})
+
+        first = client.get(url).content.decode()
+        second = client.get(url).content.decode()
+
+        expected_uid = f"UID:{event.uuid}-{session.pk}"
+        assert expected_uid in first
+        assert expected_uid in second
 
     def test_calendar_filename_is_sanitized(self):
         event = EventFactory.create(title="Kick-off / Demo")

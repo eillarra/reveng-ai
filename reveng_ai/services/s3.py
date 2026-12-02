@@ -59,6 +59,17 @@ def delete_s3_object(key: str) -> None:
     client.delete_object(Bucket=bucket, Key=key)
 
 
+def list_s3_objects() -> list[str]:
+    """List every object key in the configured S3 bucket.
+
+    :returns: Stored object keys.
+    """
+    client = get_s3_client()
+    bucket = os.environ.get("S3_BUCKET_NAME", "")
+    paginator = client.get_paginator("list_objects_v2")
+    return [obj["Key"] for page in paginator.paginate(Bucket=bucket) for obj in page.get("Contents", [])]
+
+
 def get_s3_presigned_url(object_key: str, expires: int = 3600) -> str:
     """Generate a short-lived presigned URL for an S3 object.
 

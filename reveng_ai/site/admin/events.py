@@ -2,7 +2,9 @@
 
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
+from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -39,8 +41,22 @@ class PlaceAdmin(ModelAdmin):
 class SessionFileInline(FileInline):
     """Inline for files attached to a session."""
 
-    fields = ("file", "label")
     ordering_field = "position"
+
+
+class SessionInlineFormSet(BaseInlineFormSet):
+    """Inline formset that validates sessions against unsaved event dates."""
+
+    def _construct_form(self, i: int, **kwargs: object) -> forms.ModelForm:
+        """Attach the edited parent event to each inline session.
+
+        :param i: Form index in the formset.
+        :param kwargs: Extra form keyword arguments.
+        :returns: The constructed inline form.
+        """
+        form = super()._construct_form(i, **kwargs)
+        form.instance.event = self.instance
+        return form
 
 
 class SessionInline(StackedInline):
@@ -49,6 +65,7 @@ class SessionInline(StackedInline):
     tab = True
     model = Session
     extra = 0
+    formset = SessionInlineFormSet
     fields = ("uuid", "title", "start_at", "end_at", "visibility", "invite_code", "program")
     readonly_fields = (
         "uuid",
@@ -89,6 +106,7 @@ class EventForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self._original_max_participants = self.instance.max_participants
         if self.instance.pk:
             fees = self.instance.fees
             self.fields["fee_regular"].initial = fees.regular
@@ -145,6 +163,13 @@ class EventAdmin(ModelAdmin):
             "icon": "forward_to_inbox",
             "items": [
                 "notify_documents_available_detail_action",
+            ],
+        },
+        {
+            "title": "Waitlist",
+            "icon": "how_to_reg",
+            "items": [
+                "promote_waitlisted_action",
             ],
         },
         {
@@ -260,6 +285,10 @@ class EventAdmin(ModelAdmin):
             self.message_user(request, f'No registrations to export for "{event.title}".', messages.WARNING)
             return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
 
+        if report_class is EventSessionsReport and not event.sessions.exists():
+            self.message_user(request, f'No sessions to export for "{event.title}".', messages.WARNING)
+            return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
+
         return report_class(event).to_response()
 
     @action(description="Registrations report")
@@ -291,6 +320,49 @@ class EventAdmin(ModelAdmin):
         :returns: Excel file response, or a redirect when there is nothing to export.
         """
         return self._export_action(request, object_id, EventFullReport)
+
+    @action(
+        description="Promote waitlisted participants",
+        icon="how_to_reg",
+        dialog=ActionDialog(
+            title="Promote waitlisted participants",
+            description="Give free spots to the earliest waitlisted registrations. This cannot be undone.",
+            form_class=None,
+            form_submit_text="Promote",
+        ),
+    )
+    def promote_waitlisted_action(
+        self, request: HttpRequest, form: BaseDialogForm, object_id: int
+    ) -> HttpResponseRedirect:
+        """Give free spots to the earliest waitlisted registrations.
+
+        :param request: The HTTP request.
+        :param form: The confirmation dialog form.
+        :param object_id: The selected event ID.
+        :returns: Redirect back to the event change page.
+        """
+        if not request.user.has_perm("reveng_ai.change_event"):
+            raise PermissionDenied
+
+        event = get_object_or_404(Event, pk=object_id)
+        promoted = event.promote_waitlist()
+
+        if promoted:
+            self.message_user(request, f"Promoted {len(promoted)} waitlisted participant(s).", messages.SUCCESS)
+        elif event.registrations.filter(has_spot=False).exists():
+            self.message_user(request, "No free spots to promote waitlisted participants.", messages.WARNING)
+        else:
+            self.message_user(request, "No waitlisted participants to promote.", messages.WARNING)
+
+        return HttpResponseRedirect(reverse("admin:reveng_ai_event_change", args=[object_id]))
+
+    def save_related(self, request: HttpRequest, form: forms.ModelForm, formsets: list, change: bool) -> None:
+        """Save inlines, then fill newly available spots from the waitlist."""
+        super().save_related(request, form, formsets, change)
+        event = form.instance
+        original_limit = form._original_max_participants
+        if original_limit > 0 and (event.max_participants == 0 or event.max_participants > original_limit):
+            event.promote_waitlist()
 
     def _notify_documents_available(self, queryset: QuerySet[Event]) -> int:
         """Queue documents-available emails to confirmed, spot-holding registrants.

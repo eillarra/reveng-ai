@@ -5,7 +5,30 @@ from typing import Any
 from django.utils import timezone
 
 from reveng_ai.models import Event, Registration, Session
-from reveng_ai.services.excel import ExcelReport, ExcelSheet
+from reveng_ai.services.excel import SHEET_NAME_MAX_LENGTH, ExcelReport, ExcelSheet, sanitize_sheet_name
+
+
+def _session_sheet_name(session: Session, used: set[str]) -> str:
+    """Build a unique sheet name that keeps the local time range.
+
+    :param session: The session being exported.
+    :param used: Sanitized names already assigned in the workbook.
+    :returns: Sheet name of at most 31 characters.
+    """
+    start = timezone.localtime(session.start_at).strftime("%H:%M")
+    end = timezone.localtime(session.end_at).strftime("%H:%M")
+    time_suffix = f" ({start}–{end})"
+
+    counter = 1
+    while True:
+        counter_suffix = "" if counter == 1 else f" {counter}"
+        title_budget = max(0, SHEET_NAME_MAX_LENGTH - len(time_suffix) - len(counter_suffix))
+        name = f"{session.title[:title_budget]}{time_suffix}{counter_suffix}"
+        sanitized = sanitize_sheet_name(name)
+        if sanitized.casefold() not in used:
+            used.add(sanitized.casefold())
+            return sanitized
+        counter += 1
 
 
 def _dietary_summary(registration: Registration) -> str:
@@ -118,10 +141,11 @@ class EventSessionsReport(_EventReport):
 
     filename_suffix = "sessions"
 
-    def _build_session_sheet(self, session: Session) -> ExcelSheet:
+    def _build_session_sheet(self, session: Session, name: str) -> ExcelSheet:
         """Build a sheet for a single session.
 
         :param session: The session instance.
+        :param name: Pre-computed unique sheet name.
         :returns: ExcelSheet with registrant data for this session.
         """
         registrations = sorted(session.registrations.all(), key=lambda registration: registration.created_at)
@@ -138,12 +162,7 @@ class EventSessionsReport(_EventReport):
             for reg in registrations
         ]
 
-        start = timezone.localtime(session.start_at).strftime("%H:%M")
-        end = timezone.localtime(session.end_at).strftime("%H:%M")
-        time_range = f"{start}–{end}"
-        sheet_name = f"{session.title} ({time_range})"
-
-        return ExcelSheet(name=sheet_name, headers=headers, rows=rows)
+        return ExcelSheet(name=name, headers=headers, rows=rows)
 
     def get_sheets(self) -> list[ExcelSheet]:
         """Build one sheet per session.
@@ -151,7 +170,8 @@ class EventSessionsReport(_EventReport):
         :returns: List of ExcelSheet instances, one per session.
         """
         sessions = self.event.sessions.prefetch_related("registrations").order_by("start_at")
-        return [self._build_session_sheet(session) for session in sessions]
+        used: set[str] = set()
+        return [self._build_session_sheet(session, _session_sheet_name(session, used)) for session in sessions]
 
 
 class EventFullReport(_EventReport):

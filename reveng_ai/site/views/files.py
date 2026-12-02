@@ -103,6 +103,9 @@ class RegistrationMediaFileView(View):
         """Stream a file when a valid participant token is provided."""
         file_obj = get_object_or_404(File, uuid=uuid)
 
+        if file_obj.content_object is None:
+            raise Http404("File not found.")
+
         if not file_obj.is_public:
             token = request.GET.get("t", "")
             self._get_registration_from_token(file_obj, token)

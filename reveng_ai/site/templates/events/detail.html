@@ -57,8 +57,9 @@
     <p>{{ event.available_spots }} spot{{ event.available_spots|pluralize }} remaining.</p>
     {% endif %}
     {% if not event.is_free %}
-    <p>Registration fee: {{ event.fees.regular }} {{ event.fees.currency }}
-      {% if event.fees.student > 0 %}({{ event.fees.student }} {{ event.fees.currency }} for students){% endif %}
+    <p>Registration fee: {{ event.current_regular_fee }} {{ event.fees.currency }}
+      {% if event.current_student_fee > 0 %}({{ event.current_student_fee }} {{ event.fees.currency }} for students){% endif %}
+      {% if event.early_bird_prices_apply %}<br><small>Early-bird price until {{ event.fees.early_deadline|date:"N j, Y" }}.</small>{% endif %}
     </p>
     {% endif %}
     <a href="{% url 'registration_create' uuid=event.uuid %}" class="btn btn-primary">Register</a>

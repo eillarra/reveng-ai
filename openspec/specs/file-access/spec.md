@@ -75,9 +75,14 @@ Files SHALL be served from the site under `/files/<path>`, streaming the stored 
 
 ### Requirement: Stored object removed with the file
 
-When staff delete a file, the system SHALL delete the stored object as well; a failure to delete the stored object SHALL NOT block the deletion.
+When a file is deleted, replaced, or its owning event or session is deleted, the system SHALL delete the stored object as well; a failure to delete the stored object SHALL NOT block the deletion. A cleanup command SHALL remove dangling File rows and stored objects that no File row references.
 
 #### Scenario: Delete file
 
 - **WHEN** staff remove a file attachment
 - **THEN** its stored object is deleted from storage
+
+#### Scenario: Dangling file
+
+- **WHEN** a file row has no owning object
+- **THEN** the file is not served and the cleanup command removes the row

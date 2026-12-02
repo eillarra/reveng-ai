@@ -33,8 +33,6 @@ The blog list and each blog post, and the publications page, SHALL embed schema.
 
 Public pages SHALL return a Markdown version with YAML front matter (including `kind` and `description` where known) when the request's Accept header asks for `text/markdown`, and SHALL vary on Accept. In debug mode a `for_agents=1` query parameter forces Markdown. Pages without a dedicated Markdown version are converted from their HTML.
 
-Currently violated: baseline B17.
-
 #### Scenario: Agent requests event
 
 - **WHEN** a client requests an event page with `Accept: text/markdown`
@@ -57,8 +55,6 @@ The system SHALL serve `/llms.txt` as plain text listing the site's public, agen
 ### Requirement: Sitemaps and crawler rules
 
 The system SHALL serve a sitemap index at `/sitemap.xml` with sections for static pages and events (every event, weekly change frequency, last modified from its last update), and SHALL serve crawler rules at `/robots.txt` disallowing the admin and account areas and pointing to the sitemap.
-
-Currently violated: baseline B18.
 
 #### Scenario: Event in sitemap
 

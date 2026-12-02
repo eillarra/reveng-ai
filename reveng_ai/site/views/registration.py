@@ -1,7 +1,8 @@
 """Registration views."""
 
 import logging
-from typing import Any
+from datetime import timedelta
+from typing import Any, Literal
 from uuid import UUID
 
 from django.core import signing
@@ -25,6 +26,7 @@ from .base import WebView
 
 
 RESEND_COOLDOWN_SECONDS = 300
+DeliveryStatus = Literal["sent", "throttled", "failed"]
 
 logger = logging.getLogger(__name__)
 
@@ -40,42 +42,48 @@ def _release_resend_throttle(cache_key: str) -> None:
         logger.warning("Could not release resend throttle for %s", cache_key, exc_info=True)
 
 
-def _registration_success_url(registration: Registration, *, throttled: bool = False) -> str:
+def _registration_success_url(registration: Registration, *, status: DeliveryStatus = "sent") -> str:
     """Build the registration success URL.
 
     :param registration: The registration shown on the success page.
-    :param throttled: Whether a resend was suppressed by the cooldown.
-    :returns: Success-page URL, optionally marked as a throttled resend.
+    :param status: Delivery status: ``sent``, ``throttled`` or ``failed``.
+    :returns: Success-page URL, optionally carrying the delivery status.
     """
     url = reverse("registration_success", kwargs={"uuid": registration.uuid})
-    return f"{url}?resent=0" if throttled else url
+    if status == "throttled":
+        return f"{url}?resent=0"
+    if status == "failed":
+        return f"{url}?sent=failed"
+    return url
 
 
-def _send_confirmation_email(registration: Registration, request: HttpRequest) -> bool:
+def _send_confirmation_email(registration: Registration, request: HttpRequest) -> DeliveryStatus:
     """Send a confirmation email unless the registration is in a resend cooldown.
 
     A throttled request is a no-op. Failures to reach the cache fail open, so
-    the email is still sent when the throttle backend is unavailable.
+    the email is still sent when the throttle backend is unavailable. SMTP
+    failures are logged and reported as ``failed`` without breaking the request.
 
     :param registration: The registration to confirm.
     :param request: The current HTTP request, used to build absolute URLs.
-    :returns: True when an email was sent, False when it was throttled.
+    :returns: ``sent``, ``throttled`` or ``failed``.
     """
     cache_key = f"registration-resend:{registration.uuid}"
 
     try:
         if not cache.add(cache_key, True, timeout=RESEND_COOLDOWN_SECONDS):
-            return False
+            return "throttled"
     except Exception:
         logger.warning("Resend throttle unavailable for registration %s", registration.uuid, exc_info=True)
 
     try:
         send_registration_confirmation(registration, request)
     except Exception:
+        logger.exception("Failed to send confirmation email for registration %s", registration.uuid)
         _release_resend_throttle(cache_key)
-        raise
+        return "failed"
 
-    return True
+    return "sent"
 
 
 class RegistrationCreateView(WebView):
@@ -135,12 +143,12 @@ class RegistrationCreateView(WebView):
             # between the form validation and the DB write.
             existing = event.registrations.filter(email=form.cleaned_data["email"]).first()
             if existing:
-                sent = _send_confirmation_email(existing, request)
-                return redirect(_registration_success_url(existing, throttled=not sent))
+                status = _send_confirmation_email(existing, request)
+                return redirect(_registration_success_url(existing, status=status))
             raise
 
-        sent = _send_confirmation_email(registration, request)
-        return redirect(_registration_success_url(registration, throttled=not sent))
+        status = _send_confirmation_email(registration, request)
+        return redirect(_registration_success_url(registration, status=status))
 
 
 class RegistrationSuccessView(WebView):
@@ -157,6 +165,7 @@ class RegistrationSuccessView(WebView):
             {
                 "registration": registration,
                 "resend_throttled": request.GET.get("resent") == "0",
+                "resend_failed": request.GET.get("sent") == "failed",
             },
         )
 
@@ -167,21 +176,29 @@ class ResendConfirmationView(WebView):
     The token is generated in ``RegistrationForm.clean_email`` when a duplicate
     is detected, and embedded as a query-string parameter in the error message
     link.  It encodes the registration UUID and expires after one hour.
-    Sends are throttled per registration through the cache.
+    Sends are throttled per registration through the cache. An invalid, expired
+    or mismatched token sends the visitor back to the registration form.
     """
 
     def get(self, request: HttpRequest, uuid: UUID) -> HttpResponse:
         token = request.GET.get("t", "")
+
         try:
             registration_uuid = signing.loads(token, salt=RESEND_CONFIRMATION_SALT, max_age=3600)
         except signing.BadSignature:
             return redirect("registration_create", uuid=uuid)
 
-        registration = get_object_or_404(
-            Registration.objects.select_related("event"), uuid=registration_uuid, event__uuid=uuid
+        registration = (
+            Registration.objects.select_related("event").filter(uuid=registration_uuid, event__uuid=uuid).first()
         )
-        sent = _send_confirmation_email(registration, request)
-        return redirect(_registration_success_url(registration, throttled=not sent))
+
+        if registration is None:
+            # A token that is valid but belongs to another event (or to no registration) is not a
+            # valid resend link for this URL; send the visitor back to the form per the spec.
+            return redirect("registration_create", uuid=uuid)
+
+        status = _send_confirmation_email(registration, request)
+        return redirect(_registration_success_url(registration, status=status))
 
 
 class RegistrationManageView(WebView):
@@ -272,21 +289,37 @@ class RegistrationCalendarView(View):
         registration = get_object_or_404(
             Registration.objects.select_related("event__place").prefetch_related("sessions"),
             uuid=uuid,
+            event__isnull=False,
         )
         event = registration.event
 
         calendar = Calendar()
         location = event.location_display
+        description = event.summary or event.description[:200]
 
-        for session in registration.sessions.all():
-            ics_event = IcsEvent(
-                summary=f"{event.title}: {session.title}",
-                dtstart=session.start_at,
-                dtend=session.end_at,
-                location=location,
-                description=event.summary or event.description[:200],
+        if event.sessions.exists():
+            for session in registration.sessions.all():
+                calendar.events.append(
+                    IcsEvent(
+                        uid=f"{event.uuid}-{session.pk}",
+                        summary=f"{event.title}: {session.title}",
+                        dtstart=session.start_at,
+                        dtend=session.end_at,
+                        location=location,
+                        description=description,
+                    )
+                )
+        else:
+            calendar.events.append(
+                IcsEvent(
+                    uid=str(event.uuid),
+                    summary=event.title,
+                    dtstart=event.start_date,
+                    dtend=event.end_date + timedelta(days=1),
+                    location=location,
+                    description=description,
+                )
             )
-            calendar.events.append(ics_event)
 
         ics_content = IcsCalendarStream.calendar_to_ics(calendar)
         filename = f"{(slugify(event.title)[:100].strip('-') or 'event')}.ics"

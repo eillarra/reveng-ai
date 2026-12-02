@@ -5,6 +5,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.template import Template, TemplateSyntaxError
 
 
 _FORBIDDEN_TAGS = re.compile(r"\{%-?\s*(load|include|extends|debug)\b")
@@ -47,6 +48,10 @@ class EmailTemplate(models.Model):
                 raise ValidationError(
                     {field_name: "Template tags 'load', 'include', 'extends', and 'debug' are not allowed."}
                 )
+            try:
+                Template(value)
+            except TemplateSyntaxError as exc:
+                raise ValidationError({field_name: f"Invalid template syntax: {exc}"}) from exc
 
     def render(self, context: dict[str, Any]) -> tuple[str, str, str]:
         """Render the template with the given context.
@@ -54,7 +59,7 @@ class EmailTemplate(models.Model):
         :param context: A dictionary of template context variables.
         :returns: Tuple of (subject, plain_text_body, html_body).
         """
-        from django.template import Context, Template
+        from django.template import Context
         from markdown_it import MarkdownIt
 
         ctx = Context(context)

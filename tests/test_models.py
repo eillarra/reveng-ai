@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.utils import timezone
 
@@ -109,6 +110,37 @@ class TestEmailTemplateModel:
         _, plain_hidden, _ = template.render({"show": False})
         assert "visible" in plain_shown
         assert "visible" not in plain_hidden
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("subject", "{% load static %}"),
+            ("body", "{% include 'x.html' %}"),
+            ("body", "{% extends 'x.html' %}"),
+            ("body", "{% debug %}"),
+        ],
+    )
+    def test_clean_rejects_forbidden_template_tags(self, field, value):
+        template = EmailTemplateFactory.create()
+        setattr(template, field, value)
+
+        with pytest.raises(ValidationError) as exc_info:
+            template.full_clean()
+
+        assert (
+            "Template tags 'load', 'include', 'extends', and 'debug' are not allowed."
+            in exc_info.value.message_dict[field]
+        )
+
+    @pytest.mark.parametrize("field", ["subject", "body"])
+    def test_clean_rejects_invalid_template_syntax(self, field):
+        template = EmailTemplateFactory.create()
+        setattr(template, field, "{% if %}")
+
+        with pytest.raises(ValidationError) as exc_info:
+            template.full_clean()
+
+        assert "Invalid template syntax" in str(exc_info.value.message_dict[field])
 
 
 @pytest.mark.django_db

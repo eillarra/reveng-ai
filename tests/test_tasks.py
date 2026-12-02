@@ -1,9 +1,11 @@
 """Tests for background tasks."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.core import mail
+from django.urls import reverse
 from django.utils import timezone
 
 from reveng_ai.models import Registration
@@ -18,7 +20,7 @@ from tests import EventFactory, RegistrationFactory
 pytestmark = pytest.mark.usefixtures("email_templates")
 
 
-def _make_old(registration: Registration, hours: int = 49) -> None:
+def _make_old(registration: Registration, hours: int = 25) -> None:
     """Back-date a registration's created_at to simulate aging.
 
     :param registration: The Registration to age.
@@ -46,6 +48,14 @@ class TestExpireUnconfirmedRegistrations:
 
         assert Registration.objects.count() == 1
 
+    def test_keeps_registration_just_under_24_hours(self):
+        reg = RegistrationFactory.create(is_confirmed=False)
+        _make_old(reg, hours=23)
+
+        expire_unconfirmed_registrations()
+
+        assert Registration.objects.filter(pk=reg.pk).exists()
+
     def test_keeps_confirmed_registration_regardless_of_age(self):
         reg = RegistrationFactory.create(is_confirmed=True)
         _make_old(reg, hours=200)
@@ -55,7 +65,8 @@ class TestExpireUnconfirmedRegistrations:
         assert Registration.objects.count() == 1
 
     def test_sends_expiry_email(self):
-        reg = RegistrationFactory.create(is_confirmed=False, event=EventFactory.create())
+        event = EventFactory.create(is_open=True)
+        reg = RegistrationFactory.create(is_confirmed=False, event=event)
         _make_old(reg)
 
         expire_unconfirmed_registrations()
@@ -63,6 +74,36 @@ class TestExpireUnconfirmedRegistrations:
         assert len(mail.outbox) == 1
         assert mail.outbox[0].to == [reg.email]
         assert "expired" in mail.outbox[0].subject.lower()
+        assert reverse("registration_create", kwargs={"uuid": event.uuid}) in mail.outbox[0].body
+
+    def test_expiry_email_omits_registration_link_when_event_is_closed(self):
+        event = EventFactory.create(is_open=False)
+        reg = RegistrationFactory.create(is_confirmed=False, event=event)
+        _make_old(reg)
+
+        expire_unconfirmed_registrations()
+
+        assert reverse("registration_create", kwargs={"uuid": event.uuid}) not in mail.outbox[0].body
+
+    def test_failed_expiry_email_does_not_prevent_deletion(self):
+        reg = RegistrationFactory.create(is_confirmed=False, event=EventFactory.create())
+        _make_old(reg)
+
+        with patch("reveng_ai.tasks.registrations.send_registration_expired", side_effect=RuntimeError("smtp down")):
+            deleted = expire_unconfirmed_registrations()
+
+        assert deleted == 1
+        assert not Registration.objects.filter(pk=reg.pk).exists()
+
+    def test_eventless_expiry_does_not_crash(self):
+        reg = RegistrationFactory.create(is_confirmed=False, event=None)
+        _make_old(reg)
+
+        deleted = expire_unconfirmed_registrations()
+
+        assert deleted == 1
+        assert not Registration.objects.filter(pk=reg.pk).exists()
+        assert len(mail.outbox) == 1
 
     def test_custom_hours_threshold(self):
         reg_old = RegistrationFactory.create(is_confirmed=False)

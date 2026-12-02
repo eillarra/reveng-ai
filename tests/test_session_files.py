@@ -5,7 +5,7 @@ from django.contrib.contenttypes.models import ContentType
 
 from reveng_ai.models import File, Registration, Session
 from reveng_ai.services.session_files import get_file_display_name, get_session_files
-from tests import EventFactory, RegistrationFactory, SessionFactory
+from tests import EventFactory, FolderFactory, RegistrationFactory, SessionFactory
 
 
 def _file(session, *, name: str, label: str = "", position: int = 0) -> File:
@@ -121,3 +121,39 @@ class TestRegistrationFileAccess:
         registration.refresh_from_db()
 
         assert registration.session_ids == set()
+
+    def test_public_file_is_accessible_without_registration(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        file_obj = _file(session, name="1/1/public.pdf")
+        file_obj.is_public = True
+
+        assert file_obj.is_accessible_by_registration(None) is True
+
+    def test_private_file_without_registration_is_denied(self):
+        _registration, _session, file_obj = self._setup()
+
+        assert file_obj.is_accessible_by_registration(None) is False
+
+    def test_unconfirmed_registration_is_denied(self):
+        registration, _session, file_obj = self._setup()
+        registration.is_confirmed = False
+
+        assert file_obj.is_accessible_by_registration(registration) is False
+
+    def test_waitlisted_registration_is_denied(self):
+        registration, _session, file_obj = self._setup()
+        registration.has_spot = False
+
+        assert file_obj.is_accessible_by_registration(registration) is False
+
+    def test_non_session_file_is_denied(self):
+        folder = FolderFactory.create()
+        file_obj = File.objects.create(
+            content_type=ContentType.objects.get_for_model(folder),
+            object_id=folder.pk,
+            file="1/1/folder.pdf",
+        )
+        registration = RegistrationFactory.create(is_confirmed=True, has_spot=True)
+
+        assert file_obj.is_accessible_by_registration(registration) is False

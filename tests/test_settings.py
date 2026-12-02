@@ -146,6 +146,19 @@ def test_production_rejects_a_url_as_allowed_host(monkeypatch: pytest.MonkeyPatc
         _import_production(monkeypatch, DJANGO_ALLOWED_HOST=value)
 
 
+def test_production_caches_public_pages_for_30_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Public pages are cached for 30 seconds and mail comes from the project address.
+
+    :param monkeypatch: pytest monkeypatch fixture.
+    """
+    production = _import_production(monkeypatch)
+
+    assert production.CACHE_MIDDLEWARE_SECONDS == 30
+    assert "django.middleware.cache.UpdateCacheMiddleware" in production.MIDDLEWARE
+    assert "django.middleware.cache.FetchFromCacheMiddleware" in production.MIDDLEWARE
+    assert production.DEFAULT_FROM_EMAIL == "RevEngAI <no-reply@ugent.be>"
+
+
 @pytest.mark.parametrize(
     ("env", "expected_cache", "expected_huey"),
     [

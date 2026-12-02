@@ -46,7 +46,7 @@ The system SHALL list an event's sessions in start-time order on the detail page
 
 ### Requirement: Registration call-to-action on the event page
 
-For events organised by RevEngAI, the detail page SHALL show a "Register" button while registration is open (see event-registration), with remaining spots when a participant limit is set, a waiting-list notice when the event is full, and the regular (and student, if non-zero) fee with currency when the event is not free. When registration is not open it SHALL show "Registration for this event is closed."
+For events organised by RevEngAI, the detail page SHALL show a "Register" button while registration is open (see event-registration), with remaining spots when a participant limit is set, a waiting-list notice when the event is full, and the fee in effect today (early-bird when active, otherwise regular) with the student fee when non-zero and the currency when the event is not free. When registration is not open it SHALL show "Registration for this event is closed."
 
 #### Scenario: Full event still accepts waitlist
 
@@ -57,6 +57,11 @@ For events organised by RevEngAI, the detail page SHALL show a "Register" button
 
 - **WHEN** registration is open, the limit is 30 and 28 spots are held
 - **THEN** the page shows "2 spots remaining."
+
+#### Scenario: Early-bird fee
+
+- **WHEN** early-bird prices apply today
+- **THEN** the page shows the early-bird regular and student fees and the early-bird deadline
 
 ### Requirement: External events
 
@@ -78,7 +83,7 @@ The homepage SHALL feature the next event whose end date is today or later (earl
 
 ### Requirement: Staff event administration
 
-Staff SHALL manage events in the admin with type (kick-off, demonstration, workshop, meeting), title, summary (max 200 characters), description, dates, venue or external URL/location, registration toggle, deadline, participant limit (0 = unlimited) and fees (regular, student, currency, early-bird deadline and early-bird fees; non-negative integers).
+Staff SHALL manage events in the admin with type (kick-off, demonstration, workshop, meeting), title, summary (max 200 characters), description, dates, venue or external URL/location, registration toggle, deadline, participant limit (0 = unlimited) and fees (regular, student, currency, early-bird deadline and early-bird fees; non-negative integers). The end date SHALL not precede the start date.
 
 #### Scenario: Event list in admin
 
@@ -98,9 +103,14 @@ Staff SHALL manage events in the admin with type (kick-off, demonstration, works
 
 ### Requirement: Staff session administration
 
-Staff SHALL edit an event's sessions inline with title, start and end time, visibility (required / optional / private), Markdown programme and attached files. Each session gets an auto-generated, read-only 8-character uppercase alphanumeric invite code, shown to staff so they can share it.
+Staff SHALL edit an event's sessions inline with title, start and end time, visibility (required / optional / private), Markdown programme and attached files. Each session gets an auto-generated, read-only 8-character uppercase alphanumeric invite code, shown to staff so they can share it. Session end SHALL be after its start and session dates SHALL fall within the event's dates.
 
 #### Scenario: New private session
 
 - **WHEN** staff add a private session
 - **THEN** an 8-character invite code is generated and shown read-only
+
+#### Scenario: Session outside event dates
+
+- **WHEN** staff save a session outside the event's dates
+- **THEN** the save is rejected

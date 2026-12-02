@@ -25,6 +25,7 @@ from .views import (
     RegistrationMediaFileView,
     RegistrationSuccessView,
     ResendConfirmationView,
+    RobotsTxtView,
 )
 
 
@@ -60,6 +61,7 @@ urlpatterns = [
     path("files/<path:file>", MediaFileView.as_view(), name="media_file"),
     # Sitemaps
     path("sitemap.xml", sitemap_views.index, {"sitemaps": sitemaps}, name="django.contrib.sitemaps.views.index"),
+    path("robots.txt", RobotsTxtView.as_view(), name="robots_txt"),
     path(
         "sitemap-<slug:section>.xml",
         sitemap_views.sitemap,

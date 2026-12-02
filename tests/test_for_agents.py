@@ -3,8 +3,9 @@
 import pytest
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from tests import EventFactory
+from tests import EventFactory, PostFactory, PublicationFactory
 
 
 @pytest.mark.django_db
@@ -81,6 +82,83 @@ class TestForAgentsEvents:
         assert response.headers["Content-Type"].startswith("text/markdown")
 
 
+@pytest.mark.django_db
+class TestForAgentsPosts:
+    """Validate markdown and llms metadata for blog and publication pages."""
+
+    def test_post_list_returns_markdown(self, client):
+        post = PostFactory.create(title="Agent Post", is_published=True, published_at=timezone.now())
+
+        response = client.get(reverse("post_list"), HTTP_ACCEPT="text/markdown")
+
+        text = response.content.decode()
+        assert response.status_code == 200
+        assert response.headers["Content-Type"].startswith("text/markdown")
+        assert 'kind: "blog"' in text
+        assert f"[{post.title}](http://testserver{post.get_absolute_url()})" in text
+
+    def test_post_detail_returns_markdown(self, client):
+        post = PostFactory.create(
+            title="Agent Detail Post",
+            content="Post body for agents.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+
+        response = client.get(post.get_absolute_url(), HTTP_ACCEPT="text/markdown")
+
+        text = response.content.decode()
+        assert response.status_code == 200
+        assert 'kind: "blog-post"' in text
+        assert f"# {post.title}" in text
+        assert post.content in text
+
+    def test_post_detail_markdown_does_not_escape_content(self, client):
+        post = PostFactory.create(
+            title="Escaping",
+            content="Research & development < prototypes",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+
+        response = client.get(post.get_absolute_url(), HTTP_ACCEPT="text/markdown")
+
+        assert "Research & development < prototypes" in response.content.decode()
+
+    def test_publication_list_empty_markdown(self, client):
+        response = client.get(reverse("publication_list"), HTTP_ACCEPT="text/markdown")
+
+        assert "No publications listed yet." in response.content.decode()
+
+    def test_publication_list_returns_markdown(self, client):
+        publication = PublicationFactory.create(
+            title="Agent Publication",
+            authors="Ada Lovelace",
+            doi="10.1000/agent",
+            year=2026,
+        )
+
+        response = client.get(reverse("publication_list"), HTTP_ACCEPT="text/markdown")
+
+        text = response.content.decode()
+        assert response.status_code == 200
+        assert 'kind: "publications"' in text
+        assert publication.title in text
+        assert "https://doi.org/10.1000/agent" in text
+
+    def test_llms_txt_lists_blog_and_publications(self, client):
+        response = client.get(reverse("llms_txt"))
+
+        text = response.content.decode()
+        assert "## Blog" in text
+        assert "## Publications" in text
+        assert "http://testserver/blog/" in text
+        assert "http://testserver/publications/" in text
+        assert "Published RevEngAI blog posts." in text
+        assert "RevEngAI and related publications." in text
+
+
+@pytest.mark.django_db
 class TestLlmsTxt:
     """Validate RevEngAI llms.txt integration behavior."""
 

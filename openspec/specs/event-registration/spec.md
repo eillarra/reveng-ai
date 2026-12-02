@@ -78,12 +78,17 @@ When an event has a participant limit, a new registration SHALL get a spot while
 
 ### Requirement: Waiting-list promotion
 
-When a registration holding a spot is deleted (by the registrant, by staff, or by expiry) and the event is no longer full, the system SHALL give the spot to the earliest-created waitlisted registration and notify that registrant that they now have a spot. Deleting a waitlisted registration SHALL NOT promote anyone.
+When a registration holding a spot is deleted (by the registrant, by staff, or by expiry) or the event's participant limit is increased or removed, and the event is no longer full, the system SHALL give the spot to the earliest-created waitlisted registration and notify that registrant that they now have a spot. Deleting a waitlisted registration SHALL NOT promote anyone. Staff SHALL also be able to trigger promotion manually from the event admin.
 
 #### Scenario: Spot freed
 
 - **WHEN** a spot holder cancels and two people are waitlisted
 - **THEN** the one who registered first gets the spot and is notified
+
+#### Scenario: Capacity increased
+
+- **WHEN** staff increase the participant limit on a full event with a waitlist
+- **THEN** the earliest waitlisted registrants are promoted until the event is full
 
 ### Requirement: Confirmation through the manage link
 
@@ -124,16 +129,21 @@ Through the manage link, the registrant SHALL be able to update name, email, aff
 
 ### Requirement: Calendar download
 
-The system SHALL offer an `.ics` download per registration containing one calendar entry per session the registrant holds, titled "<event>: <session>", with session times, the event location and the event summary (or first 200 characters of the description). An unknown registration returns 404.
+The system SHALL offer an `.ics` download per registration containing one calendar entry per session the registrant holds, titled "<event>: <session>", with session times, the event location and the event summary (or first 200 characters of the description). When the event has no sessions, the file SHALL contain one entry for the event dates. A registration holding no sessions yields a file with no session entries. A registration without an event returns 404.
 
 #### Scenario: Two sessions
 
 - **WHEN** a registrant holding two sessions downloads the calendar file
 - **THEN** the file contains two events
 
+#### Scenario: No sessions
+
+- **WHEN** the event has no sessions
+- **THEN** the file contains one entry covering the event dates
+
 ### Requirement: Staff registration lists
 
-Staff SHALL reach an event's registrations from a "Registrations" button on the event, filterable by confirmed / waitlisted status and searchable by name, email and affiliation, with All / Confirmed / Not confirmed tabs that keep the event filter. Staff cannot bulk-delete registrations.
+Staff SHALL reach an event's registrations from a "Registrations" button on the event, filterable by confirmed / waitlisted status and searchable by name, email and affiliation, with All / Confirmed / Not confirmed tabs that keep the event filter. Staff SHALL be able to edit a registration's event and sessions; sessions are scoped to the selected event, required sessions are added, and capacity is recomputed when a registration moves events. Staff cannot bulk-delete registrations.
 
 #### Scenario: Status tab keeps event
 
@@ -153,9 +163,12 @@ The admin home SHALL show counts of upcoming events, registrations pending confi
 
 Staff SHALL be able to download, per event, a registrations report (name, email, affiliation, status Confirmed / Waitlisted / Pending, dietary summary, registration time in Brussels local time, one Yes column per session), a sessions report (one sheet per session, named with its local start–end time) and a full report combining both; with no registrations, staff get "No registrations to export" instead of a file.
 
-Currently violated: baseline B30.
-
 #### Scenario: Empty export
 
 - **WHEN** staff export an event with no registrations
 - **THEN** no file is produced and a warning is shown
+
+#### Scenario: No sessions
+
+- **WHEN** staff export the sessions report for an event with no sessions
+- **THEN** no file is produced and a "No sessions to export" warning is shown

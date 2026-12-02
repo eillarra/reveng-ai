@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth.models import AnonymousUser, Group
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 
 from reveng_ai.models import Folder
 from reveng_ai.models.rel.files import File, get_upload_path
@@ -117,6 +118,25 @@ class TestFolderModel:
         parent_pk = parent.pk
         parent.delete()
         assert not Folder.objects.filter(pk=parent_pk).exists()
+
+    def test_folder_rejects_itself_as_parent(self):
+        folder = FolderFactory.create()
+        folder.parent = folder
+
+        with pytest.raises(ValidationError) as exc_info:
+            folder.full_clean()
+
+        assert "parent" in exc_info.value.message_dict
+
+    def test_folder_rejects_descendant_as_parent(self):
+        parent = FolderFactory.create()
+        child = FolderFactory.create(parent=parent)
+        parent.parent = child
+
+        with pytest.raises(ValidationError) as exc_info:
+            parent.full_clean()
+
+        assert "parent" in exc_info.value.message_dict
 
 
 @pytest.mark.django_db
@@ -346,19 +366,26 @@ class TestFileModel:
 
     # --- post_delete signal ---
 
-    def test_s3_object_is_deleted_when_file_record_is_deleted(self):
+    def test_s3_object_is_deleted_when_file_record_is_deleted(self, django_capture_on_commit_callbacks):
         pub = PublicationFactory.create()
         ct = ContentType.objects.get_for_model(pub)
         # Use a non-empty name so the signal has something to pass to delete_s3_object.
         file_obj = File.objects.create(content_type=ct, object_id=pub.pk, file="private/1/1/dummy.pdf")
-        with patch("reveng_ai.models.rel.files.delete_s3_object") as mock_delete:
+
+        with (
+            patch("reveng_ai.models.rel.files.delete_s3_object") as mock_delete,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
             file_obj.delete()
         mock_delete.assert_called_once_with("private/1/1/dummy.pdf")
 
-    def test_s3_deletion_failure_is_swallowed_gracefully(self):
+    def test_s3_deletion_failure_is_swallowed_gracefully(self, django_capture_on_commit_callbacks):
         pub = PublicationFactory.create()
         ct = ContentType.objects.get_for_model(pub)
         file_obj = File.objects.create(content_type=ct, object_id=pub.pk, file="private/1/1/dummy.pdf")
-        with patch("reveng_ai.models.rel.files.delete_s3_object", side_effect=Exception("S3 down")):
-            # Should not raise
+        with (
+            patch("reveng_ai.models.rel.files.delete_s3_object", side_effect=Exception("S3 down")),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            # Should not raise.
             file_obj.delete()

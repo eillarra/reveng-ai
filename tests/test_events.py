@@ -1,5 +1,6 @@
 """Tests for Event and Place models."""
 
+import time
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from django.core.exceptions import ValidationError
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from reveng_ai.models import Event, FeeConfig, File, Registration, Session
 from reveng_ai.models.event_registrations import (
@@ -92,6 +94,14 @@ class TestEventModel:
         assert past.is_past is True
         assert future.is_past is False
 
+    def test_event_rejects_end_date_before_start_date(self):
+        event = EventFactory.build(start_date=date(2026, 5, 2), end_date=date(2026, 5, 1))
+
+        with pytest.raises(ValidationError) as exc_info:
+            event.full_clean()
+
+        assert "end_date" in exc_info.value.message_dict
+
     def test_event_is_past_uses_local_date(self):
         # 2026-06-01 22:30 UTC is 2026-06-02 00:30 in Brussels.
         instant = datetime(2026, 6, 1, 22, 30, tzinfo=UTC)
@@ -133,6 +143,43 @@ class TestEventModel:
         assert fees.regular == 0
         assert fees.student == 0
         assert fees.currency == "EUR"
+
+    def test_event_not_free_when_only_student_fee_is_set(self):
+        event = EventFactory.create(fee_config={"student": 25, "currency": "EUR"})
+
+        assert event.is_free is False
+
+    def test_event_uses_early_bird_fees_before_deadline(self):
+        event = EventFactory.create(
+            fee_config={
+                "regular": 100,
+                "student": 50,
+                "currency": "EUR",
+                "early_deadline": (timezone.localdate() + timedelta(days=7)).isoformat(),
+                "early_regular": 80,
+                "early_student": 40,
+            }
+        )
+
+        assert event.early_bird_prices_apply is True
+        assert event.current_regular_fee == 80
+        assert event.current_student_fee == 40
+
+    def test_event_uses_regular_fees_after_early_deadline(self):
+        event = EventFactory.create(
+            fee_config={
+                "regular": 100,
+                "student": 50,
+                "currency": "EUR",
+                "early_deadline": (timezone.localdate() - timedelta(days=1)).isoformat(),
+                "early_regular": 80,
+                "early_student": 40,
+            }
+        )
+
+        assert event.early_bird_prices_apply is False
+        assert event.current_regular_fee == 100
+        assert event.current_student_fee == 50
 
     def test_event_location_display_with_place(self):
         place = PlaceFactory.create(name="Technicum", city="Ghent")
@@ -179,12 +226,14 @@ class TestEventModel:
         assert "offers" not in schema
 
     def test_event_schema_org_falls_back_to_description(self):
+        description = "x" * 250
         event = EventFactory.create(
             summary="",
-            description="Full description used as fallback.",
+            description=description,
         )
         schema = event.to_schema_org()
-        assert schema["description"] == "Full description used as fallback."
+        assert schema["description"] == description[:200]
+        assert len(schema["description"]) == 200
 
     def test_event_schema_org_with_place(self):
         place = PlaceFactory.create(name="Technicum", city="Ghent", country="BE")
@@ -198,6 +247,25 @@ class TestEventModel:
         schema = event.to_schema_org()
         assert schema["offers"]["@type"] == "Offer"
         assert schema["offers"]["price"] == 100
+
+    def test_event_schema_org_uses_early_bird_price(self):
+        event = EventFactory.create(
+            fee_config={
+                "regular": 100,
+                "currency": "EUR",
+                "early_deadline": (timezone.localdate() + timedelta(days=7)).isoformat(),
+                "early_regular": 80,
+            }
+        )
+        schema = event.to_schema_org()
+
+        assert schema["offers"]["price"] == 80
+
+    def test_event_schema_org_uses_student_fee_when_regular_is_zero(self):
+        event = EventFactory.create(fee_config={"student": 25, "currency": "EUR"})
+        schema = event.to_schema_org()
+
+        assert schema["offers"]["price"] == 25
 
     def test_event_schema_org_workshop_type(self):
         event = EventFactory.create(type=Event.Type.WORKSHOP)
@@ -502,6 +570,46 @@ class TestSessionModel:
         assert session.event is not None
         assert session.uuid is not None
 
+    def test_session_rejects_end_before_start(self):
+        session = SessionFactory.build(
+            event=EventFactory.create(),
+            start_at=datetime(2026, 1, 15, 10, 0, tzinfo=UTC),
+            end_at=datetime(2026, 1, 15, 9, 0, tzinfo=UTC),
+        )
+
+        with pytest.raises(ValidationError) as exc_info:
+            session.full_clean()
+
+        assert "end_at" in exc_info.value.message_dict
+
+    def test_session_rejects_dates_outside_event(self):
+        event = EventFactory.create(start_date=date(2026, 5, 1), end_date=date(2026, 5, 2))
+        session = SessionFactory.build(
+            event=event,
+            start_at=datetime(2026, 5, 3, 9, 0, tzinfo=UTC),
+            end_at=datetime(2026, 5, 3, 11, 0, tzinfo=UTC),
+        )
+
+        with pytest.raises(ValidationError) as exc_info:
+            session.full_clean()
+
+        assert "start_at" in exc_info.value.message_dict
+
+    def test_session_validation_uses_edited_parent_dates(self):
+        event = EventFactory.create(start_date=date(2026, 5, 1), end_date=date(2026, 5, 5))
+        session = SessionFactory.create(
+            event=event,
+            start_at=datetime(2026, 5, 4, 9, 0, tzinfo=UTC),
+            end_at=datetime(2026, 5, 4, 11, 0, tzinfo=UTC),
+        )
+        event.end_date = date(2026, 5, 3)
+        session.event = event
+
+        with pytest.raises(ValidationError) as exc_info:
+            session.full_clean()
+
+        assert "start_at" in exc_info.value.message_dict
+
     def test_session_str(self):
         session = SessionFactory.create(title="Advisory Board")
         assert str(session) == "Advisory Board"
@@ -584,12 +692,13 @@ class TestSessionModel:
             start_date=date(2026, 4, 2),
             end_date=date(2026, 4, 2),
         )
-        SessionFactory.create(event=event, title="Morning Session")
-        SessionFactory.create(event=event, title="Afternoon Session")
+        required = SessionFactory.create(event=event, title="Morning Session")
+        optional = SessionFactory.create(event=event, title="Afternoon Session", visibility=Session.Visibility.OPTIONAL)
+        SessionFactory.create(event=event, title="Private Session", visibility=Session.Visibility.PRIVATE)
         schema = event.to_schema_org()
+
         assert "hasPart" in schema
-        assert len(schema["hasPart"]) == 2
-        assert schema["hasPart"][0]["name"] == "Morning Session"
+        assert [part["name"] for part in schema["hasPart"]] == [required.title, optional.title]
 
     def test_registration_sessions_m2m(self):
         event = EventFactory.create()
@@ -779,12 +888,78 @@ class TestEventViews:
         response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
         assert b'"@type": "EducationEvent"' in response.content
 
-    def test_event_detail_shows_sessions(self):
-        event = EventFactory.create()
-        SessionFactory.create(event=event, title="Morning Block")
-        client = Client()
-        response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
-        assert b"Morning Block" in response.content
+    def test_event_detail_shows_remaining_spots_and_fees(self):
+        event = EventFactory.create(
+            is_open=True,
+            max_participants=30,
+            fee_config={"regular": 50, "student": 25, "currency": "EUR"},
+        )
+        for _ in range(28):
+            RegistrationFactory.create(event=event, is_confirmed=True)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert "2 spots remaining." in body
+        assert "Registration fee: 50 EUR" in body
+        assert "(25 EUR for students)" in body
+        assert "Register" in body
+
+    def test_event_detail_shows_early_bird_fees(self):
+        early_deadline = timezone.localdate() + timedelta(days=7)
+        event = EventFactory.create(
+            is_open=True,
+            fee_config={
+                "regular": 100,
+                "student": 50,
+                "currency": "EUR",
+                "early_deadline": early_deadline.isoformat(),
+                "early_regular": 80,
+                "early_student": 40,
+            },
+        )
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert "80 EUR" in body
+        assert "(40 EUR for students)" in body
+        assert "Early-bird" in body
+        assert date_format(early_deadline, "N j, Y") in body
+
+    def test_event_detail_shows_waiting_list_notice_when_full(self):
+        event = EventFactory.create(is_open=True, max_participants=1)
+        RegistrationFactory.create(event=event, is_confirmed=True)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert "This event is currently full. You can still register to be placed on the waiting list." in body
+        assert "Register" in body
+
+    def test_event_detail_shows_closed_message(self):
+        event = EventFactory.create(is_open=False)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert "Registration for this event is closed." in body
+        assert "Register</a>" not in body
+
+    def test_external_event_detail_shows_link_and_no_registration(self):
+        event = EventFactory.create(
+            is_open=False,
+            external_url="https://example.com/conf",
+            external_location="EPFL, Lausanne",
+        )
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert 'href="https://example.com/conf"' in body
+        assert "Visit event page" in body
+        assert "EPFL, Lausanne" in body
+        assert "Registration" not in body
 
     def test_event_detail_404_for_invalid_uuid(self):
         import uuid as uuid_mod
@@ -798,11 +973,44 @@ class TestEventViews:
         response = client.get(reverse("homepage"))
         assert b"/events/" in response.content
 
+    def test_event_detail_shows_sessions(self):
+        event = EventFactory.create()
+        SessionFactory.create(event=event, title="Morning Block", visibility=Session.Visibility.OPTIONAL)
+        private = SessionFactory.create(event=event, title="Closed Block", visibility=Session.Visibility.PRIVATE)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        body = response.content.decode()
+        assert "Morning Block" in body
+        assert "(optional)" in body
+        assert "Closed Block" in body
+        assert "(invitation only)" in body
+        assert private.invite_code not in body
+
     def test_homepage_shows_upcoming_event(self):
-        EventFactory.create(title="Next Big Thing")
-        client = Client()
-        response = client.get(reverse("homepage"))
-        assert b"Next Big Thing" in response.content
+        today = timezone.localdate()
+        next_event = EventFactory.create(
+            title="Next Big Thing",
+            start_date=today + timedelta(days=2),
+            end_date=today + timedelta(days=3),
+        )
+        EventFactory.create(
+            title="Later Event",
+            start_date=today + timedelta(days=10),
+            end_date=today + timedelta(days=11),
+        )
+
+        response = Client().get(reverse("homepage"))
+
+        body = response.content.decode()
+        assert next_event.title in body
+        assert "Later Event" not in body
+        assert "Learn more" in body
+
+    def test_homepage_shows_no_event_card_when_nothing_is_upcoming(self):
+        response = Client().get(reverse("homepage"))
+
+        assert b"Upcoming Event" not in response.content
 
     def test_homepage_hides_event_that_ended_locally_yesterday(self):
         # 2026-06-01 22:30 UTC is 2026-06-02 00:30 in Brussels.
@@ -831,6 +1039,7 @@ class TestEventViews:
 
         assert response.status_code == 200
         assert b"Public Agenda" in response.content
+        assert b">Public</span>" in response.content
 
     def test_event_detail_hides_private_session_files_without_registration_token(self):
         event = EventFactory.create()
@@ -846,6 +1055,63 @@ class TestEventViews:
 
         client = Client()
         response = client.get(reverse("event_detail", kwargs={"uuid": event.uuid}))
+
+        assert response.status_code == 200
+        assert b"Private Briefing" not in response.content
+
+    def test_event_detail_hides_private_session_files_for_waitlisted_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(
+            event=event, email="waitlisted@example.com", is_confirmed=True, has_spot=False
+        )
+        registration.sessions.add(session)
+        access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": access_token})
+
+        assert response.status_code == 200
+        assert b"Private Briefing" not in response.content
+
+    def test_event_detail_ignores_invalid_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+
+        response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": "bad-token"})
+
+        assert response.status_code == 200
+        assert b"Private Briefing" not in response.content
+
+    def test_event_detail_ignores_expired_registration_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event, title="Morning Block")
+        File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            label="Private Briefing",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(str(registration.uuid), salt=EVENT_REGISTRATION_ACCESS_SALT)
+
+        with patch("django.core.signing.time.time", return_value=time.time() + 7 * 24 * 3600 + 1):
+            response = Client().get(reverse("event_detail", kwargs={"uuid": event.uuid}), {"rt": access_token})
 
         assert response.status_code == 200
         assert b"Private Briefing" not in response.content
@@ -922,6 +1188,64 @@ class TestEventViews:
 
         assert response.status_code == 200
         assert b"".join(response.streaming_content) == b"content"
+
+    def test_registration_media_file_unknown_returns_404(self):
+        response = Client().get(
+            reverse("registration_media_file", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"})
+        )
+
+        assert response.status_code == 404
+
+    def test_registration_media_file_rejects_expired_token(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        file_obj = File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, is_confirmed=True)
+        registration.sessions.add(session)
+        access_token = signing.dumps(
+            {"file": str(file_obj.uuid), "registration": str(registration.uuid)},
+            salt=REGISTRATION_FILE_ACCESS_SALT,
+        )
+
+        with (
+            patch("django.core.signing.time.time", return_value=time.time() + 7 * 24 * 3600 + 1),
+            patch("reveng_ai.site.views.files.get_s3_response") as s3_fetch,
+        ):
+            response = Client().get(
+                reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": access_token}
+            )
+
+        s3_fetch.assert_not_called()
+        assert response.status_code == 403
+
+    def test_registration_media_file_rejects_waitlisted_registration(self):
+        event = EventFactory.create()
+        session = SessionFactory.create(event=event)
+        file_obj = File.objects.create(
+            content_type=ContentType.objects.get_for_model(session),
+            object_id=session.pk,
+            file="1/1/private-briefing.pdf",
+            is_public=False,
+        )
+        registration = RegistrationFactory.create(event=event, is_confirmed=True, has_spot=False)
+        registration.sessions.add(session)
+        access_token = signing.dumps(
+            {"file": str(file_obj.uuid), "registration": str(registration.uuid)},
+            salt=REGISTRATION_FILE_ACCESS_SALT,
+        )
+
+        with patch("reveng_ai.site.views.files.get_s3_response") as s3_fetch:
+            response = Client().get(
+                reverse("registration_media_file", kwargs={"uuid": file_obj.uuid}), {"t": access_token}
+            )
+
+        s3_fetch.assert_not_called()
+        assert response.status_code == 403
 
     def test_registration_media_file_rejects_invalid_token(self):
         event = EventFactory.create()

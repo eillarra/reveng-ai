@@ -6,9 +6,15 @@ from unittest.mock import patch
 import pytest
 from django.conf import settings
 from django.core import mail, signing
+from django.test import RequestFactory
 
+from reveng_ai.models import EmailTemplate
 from reveng_ai.models.event_registrations import EVENT_REGISTRATION_ACCESS_SALT
-from reveng_ai.services.email import send_documents_available_emails, send_registration_promoted
+from reveng_ai.services.email import (
+    send_documents_available_emails,
+    send_registration_confirmation,
+    send_registration_promoted,
+)
 from tests import EventFactory, RegistrationFactory
 
 
@@ -29,6 +35,8 @@ class TestEmailService:
         assert len(mail.outbox) == 1
         email = mail.outbox[0]
         assert registration.email in email.to
+        assert email.from_email
+        assert any(content_type == "text/html" for _content, content_type in email.alternatives)
         assert "documents" in email.subject.lower()
         assert settings.SITE_URL in email.body
         assert registration.event.get_absolute_url() in email.body
@@ -69,3 +77,36 @@ class TestEmailService:
         assert len(mail.outbox) == 1
         assert "spot" in mail.outbox[0].subject.lower()
         assert registration.get_manage_url() in mail.outbox[0].body
+
+    def test_template_cannot_call_registration_methods(self):
+        registration = RegistrationFactory.create()
+        EmailTemplate.objects.filter(code="registration.confirmation").update(
+            subject="Confirmation", body="{{ registration.delete }}"
+        )
+
+        send_registration_confirmation(registration, RequestFactory().get("/"))
+
+        assert registration.__class__.objects.filter(pk=registration.pk).exists()
+        assert len(mail.outbox) == 1
+
+    def test_template_can_read_registration_event(self):
+        event = EventFactory.create(title="Nested Event")
+        registration = RegistrationFactory.create(event=event)
+        EmailTemplate.objects.filter(code="registration.confirmation").update(
+            subject="Confirmation", body="Event: {{ registration.event.title }}"
+        )
+
+        send_registration_confirmation(registration, RequestFactory().get("/"))
+
+        assert "Nested Event" in mail.outbox[0].body
+
+    def test_subject_newlines_are_sanitized(self):
+        registration = RegistrationFactory.create(name="Jane\nDoe")
+        EmailTemplate.objects.filter(code="registration.confirmation").update(
+            subject="Hello {{ registration.name }}", body="Body"
+        )
+
+        send_registration_confirmation(registration, RequestFactory().get("/"))
+
+        assert mail.outbox[0].subject == "Hello Jane Doe"
+        assert "\n" not in mail.outbox[0].subject

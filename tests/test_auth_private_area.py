@@ -110,6 +110,25 @@ class TestPrivateArea:
         assert response.status_code == 200
         assert b"Visible Folder" in response.content
         assert b"Hidden Folder" not in response.content
+        assert reverse("private_events").encode() in response.content
+
+    def test_private_area_lists_folders_alphabetically_with_events(self, client):
+        group = Group.objects.create(name="Members")
+        zeta = FolderFactory.create(name="Zeta Folder")
+        zeta.allowed_groups.add(group)
+        alpha = FolderFactory.create(name="Alpha Folder")
+        alpha.allowed_groups.add(group)
+
+        user = UserFactory.create(email="member@ugent.be")
+        user.groups.add(group)
+        client.force_login(user)
+
+        response = client.get(reverse("private_area"))
+
+        body = response.content.decode()
+        events_link = f'href="{reverse("private_events")}">Events</a>'
+        assert body.index(f'href="{reverse("private_folder", kwargs={"uuid": alpha.uuid})}"') < body.index(events_link)
+        assert body.index(events_link) < body.index(f'href="{reverse("private_folder", kwargs={"uuid": zeta.uuid})}"')
 
     def test_private_folder_view_denies_unauthorized_user(self, client):
         """Private folder route should return 403 when user lacks folder access."""
@@ -133,6 +152,14 @@ class TestPrivateArea:
         response = client.get(reverse("private_folder", kwargs={"uuid": folder.uuid}))
 
         assert response.status_code == 403
+
+    def test_private_folder_unknown_returns_404(self, client):
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": "00000000-0000-0000-0000-000000000000"}))
+
+        assert response.status_code == 404
 
     def test_private_folder_view_shows_accessible_files_and_subfolders(self, client):
         """Private folder route should filter child folders and files by access."""
@@ -197,6 +224,42 @@ class TestPrivateArea:
         assert b"Child Folder" in response.content
         assert "no-cache" in response["Cache-Control"]
 
+    def test_private_folder_shows_description_and_public_badge(self, client):
+        group = Group.objects.create(name="Folder Group")
+        folder = FolderFactory.create(name="Shared Folder", description="Documents for partners", is_public=False)
+        folder.allowed_groups.add(group)
+        File.objects.create(
+            content_type=ContentType.objects.get_for_model(folder),
+            object_id=folder.pk,
+            file="1/1/public.pdf",
+            label="Public File",
+            is_public=True,
+        )
+
+        user = UserFactory.create(email="member@ugent.be")
+        user.groups.add(group)
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": folder.uuid}))
+
+        body = response.content.decode()
+        assert "Documents for partners" in body
+        assert "Public File" in body
+        assert "Public" in body
+
+    def test_private_folder_shows_empty_message(self, client):
+        group = Group.objects.create(name="Folder Group")
+        folder = FolderFactory.create(name="Empty Folder")
+        folder.allowed_groups.add(group)
+
+        user = UserFactory.create(email="member@ugent.be")
+        user.groups.add(group)
+        client.force_login(user)
+
+        response = client.get(reverse("private_folder", kwargs={"uuid": folder.uuid}))
+
+        assert b"No files or subfolders available in this folder." in response.content
+
     def test_private_folder_view_skips_hidden_ancestors_in_breadcrumbs(self, client):
         """Ancestors the user cannot see are left out of the breadcrumb chain."""
         visible_group = Group.objects.create(name="Visible Group")
@@ -237,12 +300,8 @@ class TestPrivateArea:
         assert b"Folder A" in response.content
 
     def test_private_events_lists_all_events_with_date_prefix(self, client):
-        older_event = EventFactory.create(
-            title="Older Event", start_date=date(2026, 1, 5), end_date=date(2026, 1, 6)
-        )
-        newer_event = EventFactory.create(
-            title="Newer Event", start_date=date(2026, 2, 3), end_date=date(2026, 2, 4)
-        )
+        older_event = EventFactory.create(title="Older Event", start_date=date(2026, 1, 5), end_date=date(2026, 1, 6))
+        newer_event = EventFactory.create(title="Newer Event", start_date=date(2026, 2, 3), end_date=date(2026, 2, 4))
 
         user = UserFactory.create(email="member@ugent.be")
         client.force_login(user)
@@ -287,3 +346,52 @@ class TestPrivateArea:
         assert b"Public A" in response.content
         assert b"Public B" in response.content
         assert "no-cache" in response["Cache-Control"]
+
+    def test_private_event_files_omits_sessions_without_accessible_files(self, client):
+        event = EventFactory.create(title="Kick-off")
+        session_with_file = SessionFactory.create(event=event, title="Session With File")
+        SessionFactory.create(event=event, title="Session Without File")
+        File.objects.create(
+            content_type=ContentType.objects.get_for_model(session_with_file),
+            object_id=session_with_file.pk,
+            file="1/1/public.pdf",
+            label="Public File",
+            is_public=True,
+        )
+
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("private_event_files", kwargs={"uuid": event.uuid}))
+
+        assert b"Session With File" in response.content
+        assert b"Session Without File" not in response.content
+
+    def test_private_event_files_empty_message(self, client):
+        event = EventFactory.create(title="Kick-off")
+        SessionFactory.create(event=event, title="Session")
+
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("private_event_files", kwargs={"uuid": event.uuid}))
+
+        assert b"No event files are available for your account yet." in response.content
+
+    def test_footer_shows_private_area_and_sign_out_for_non_staff_user(self, client):
+        user = UserFactory.create(email="member@ugent.be")
+        client.force_login(user)
+
+        response = client.get(reverse("homepage"))
+
+        assert b"Private area" in response.content
+        assert b"Sign out" in response.content
+        assert b"Admin area" not in response.content
+
+    def test_footer_shows_admin_area_for_staff_user(self, client):
+        user = UserFactory.create(email="staff@ugent.be", is_staff=True)
+        client.force_login(user)
+
+        response = client.get(reverse("homepage"))
+
+        assert b"Admin area" in response.content

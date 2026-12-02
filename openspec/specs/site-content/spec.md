@@ -33,8 +33,6 @@ The homepage title (browser title) SHALL use `reveng_ai.alternateName`, falling 
 
 Each transactional email (registration confirmation, registration expired, waitlist promotion, documents available) SHALL be a staff-editable template identified by a code, with a subject and a Markdown body that may use template variables and filters. Emails are sent with a plain-text part (the rendered Markdown) and an HTML part (Markdown converted to HTML), from "RevEngAI <no-reply@ugent.be>".
 
-Currently violated: baseline B12.
-
 #### Scenario: Variables rendered
 
 - **WHEN** the confirmation body contains `{{ registration.name }}`
@@ -42,7 +40,7 @@ Currently violated: baseline B12.
 
 ### Requirement: Template safety
 
-The system SHALL reject saving an email template whose subject or body uses the `load`, `include`, `extends` or `debug` template tags, with "Template tags 'load', 'include', 'extends', and 'debug' are not allowed."
+The system SHALL reject saving an email template whose subject or body uses the `load`, `include`, `extends` or `debug` template tags, with "Template tags 'load', 'include', 'extends', and 'debug' are not allowed." Templates SHALL receive primitive context values only; model methods SHALL not be callable from an email template.
 
 #### Scenario: Forbidden tag
 

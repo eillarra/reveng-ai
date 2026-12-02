@@ -1,5 +1,7 @@
 """Publication list view."""
 
+from typing import Any
+
 from django.http import HttpRequest, HttpResponse
 
 from reveng_ai.models import Publication
@@ -14,6 +16,21 @@ class PublicationListView(WebView):
     template_name = "publications/list.html"
     page_title = "Publications — RevEngAI"
     schema_class = PublicationsCollectionSchema
+    llms_kind = "Publications"
+    llms_description = "RevEngAI and related publications."
+    llms_priority = 40
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build publication-list metadata for markdown frontmatter.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "publications"
+        metadata.setdefault("description", self.llms_description)
+        return metadata
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the publications list page.

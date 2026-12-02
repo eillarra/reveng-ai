@@ -19,6 +19,21 @@ class PostListView(WebView):
     template_name = "posts/list.html"
     page_title = "Blog — RevEngAI"
     schema_class = PostsCollectionSchema
+    llms_kind = "Blog"
+    llms_description = "Published RevEngAI blog posts."
+    llms_priority = 30
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build post-list metadata for markdown frontmatter.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "blog"
+        metadata.setdefault("description", self.llms_description)
+        return metadata
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """Render the post list page.
@@ -34,6 +49,28 @@ class PostDetailView(WebView):
     """Public detail page for a single published blog post."""
 
     template_name = "posts/detail.html"
+    include_in_llms = False
+    llms_kind = "Blog"
+    llms_description = "RevEngAI blog post."
+    llms_priority = 31
+
+    def get_agent_metadata(self, request: HttpRequest, context: dict[str, Any]) -> dict[str, str]:
+        """Build post-detail metadata for markdown frontmatter.
+
+        :param request: The incoming HTTP request.
+        :param context: Context dictionary for the current response.
+        :returns: Metadata dictionary for agent-oriented outputs.
+        """
+        metadata = super().get_agent_metadata(request, context)
+        metadata["kind"] = "blog-post"
+        post = context.get("post")
+
+        if isinstance(post, Post):
+            metadata["title"] = post.title
+            if post.content:
+                metadata["description"] = post.content[:200]
+
+        return metadata
 
     def get(self, request: HttpRequest, pk: int, slug: str) -> HttpResponse:
         """Render a single post detail page.

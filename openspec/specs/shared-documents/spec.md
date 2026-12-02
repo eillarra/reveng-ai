@@ -22,12 +22,17 @@ The private area SHALL require sign-in (anonymous visitors are redirected to the
 
 ### Requirement: Folder visibility
 
-A folder SHALL be visible to a signed-in user when it is marked public, or when the user belongs to one of the folder's allowed groups. A non-public folder with no allowed groups is visible to nobody. Opening a folder that is not visible SHALL respond 403; an unknown folder responds 404.
+A folder SHALL be visible to a signed-in user when it is marked public, or when the user belongs to one of the folder's allowed groups. A non-public folder with no allowed groups is visible to nobody. A folder's parent SHALL not be itself or one of its descendants. Opening a folder that is not visible SHALL respond 403; an unknown folder responds 404.
 
 #### Scenario: Forbidden folder
 
 - **WHEN** a user outside the folder's groups opens its URL
 - **THEN** the system responds 403
+
+#### Scenario: Parent cycle
+
+- **WHEN** a folder is saved with itself or a descendant as parent
+- **THEN** the save is rejected
 
 ### Requirement: Folder contents
 

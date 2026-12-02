@@ -16,6 +16,35 @@ from reveng_ai.models.event_registrations import Registration
 logger = logging.getLogger(__name__)
 
 
+def _registration_context(registration: Registration, **extra: Any) -> dict[str, Any]:
+    """Build a primitive-only template context for a registration.
+
+    Passing model instances would let staff-editable templates call model
+    methods such as ``registration.delete``. Only plain values are exposed.
+
+    :param registration: The Registration the email is for.
+    :param extra: Additional primitive context values.
+    :returns: Template context dictionary.
+    """
+    event = registration.event
+    event_data = {
+        "title": event.title if event else "",
+        "start_date": event.start_date if event else None,
+        "end_date": event.end_date if event else None,
+    }
+    return {
+        "registration": {
+            "uuid": str(registration.uuid),
+            "name": registration.name,
+            "email": registration.email,
+            "affiliation": registration.affiliation,
+            "event": event_data,
+        },
+        "event": event_data,
+        **extra,
+    }
+
+
 def _send_template_email(template_code: str, registration: Registration, context: dict[str, Any]) -> None:
     """Render an email template and send it to the registrant.
 
@@ -35,6 +64,7 @@ def _send_rendered_email(template: EmailTemplate, registration: Registration, co
     :param context: Template context passed to ``EmailTemplate.render``.
     """
     subject, body, html_body = template.render(context)
+    subject = " ".join(subject.splitlines()).strip()
 
     send_mail(
         subject=subject,
@@ -54,10 +84,10 @@ def send_registration_confirmation(registration: Registration, request: HttpRequ
     _send_template_email(
         "registration.confirmation",
         registration,
-        {
-            "registration": registration,
-            "manage_url": request.build_absolute_uri(registration.get_manage_url()),
-        },
+        _registration_context(
+            registration,
+            manage_url=request.build_absolute_uri(registration.get_manage_url()),
+        ),
     )
 
 
@@ -69,15 +99,16 @@ def send_registration_expired(registration: Registration, can_register_again: bo
     :param registration: The Registration instance about to be deleted.
     :param can_register_again: Whether the event is still open for re-registration.
     """
-    registration_url = settings.SITE_URL + reverse("registration_create", kwargs={"uuid": registration.event.uuid})
+    event = registration.event
+    registration_url = settings.SITE_URL + reverse("registration_create", kwargs={"uuid": event.uuid}) if event else ""
     _send_template_email(
         "registration.expired",
         registration,
-        {
-            "registration": registration,
-            "can_register_again": can_register_again,
-            "registration_url": registration_url,
-        },
+        _registration_context(
+            registration,
+            can_register_again=can_register_again,
+            registration_url=registration_url,
+        ),
     )
 
 
@@ -115,10 +146,10 @@ def send_registration_promoted(registration: Registration) -> None:
     _send_template_email(
         "registration.promoted",
         registration,
-        {
-            "registration": registration,
-            "manage_url": settings.SITE_URL + registration.get_manage_url(),
-        },
+        _registration_context(
+            registration,
+            manage_url=settings.SITE_URL + registration.get_manage_url(),
+        ),
     )
 
 
@@ -128,10 +159,10 @@ def _documents_available_context(registration: Registration) -> dict[str, Any]:
     :param registration: The Registration the email is for.
     :returns: Template context with participant and manage links.
     """
-    return {
-        "registration": registration,
-        "manage_url": settings.SITE_URL + registration.get_manage_url(),
-        "event_documents_url": (
+    return _registration_context(
+        registration,
+        manage_url=settings.SITE_URL + registration.get_manage_url(),
+        event_documents_url=(
             settings.SITE_URL + registration.event.get_absolute_url() + f"?rt={registration.get_event_access_token()}"
         ),
-    }
+    )

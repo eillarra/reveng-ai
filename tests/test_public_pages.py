@@ -1,5 +1,6 @@
 """Tests for public blog, publication, schema, and sitemap behavior."""
 
+from datetime import timedelta
 from urllib.parse import urlparse
 
 import pytest
@@ -15,22 +16,38 @@ from reveng_ai.site.schemas.publications import PublicationSchema, PublicationsC
 from reveng_ai.site.sitemaps.events import EventsSitemap
 from reveng_ai.site.sitemaps.pages import PagesSitemap
 from reveng_ai.site.templatetags.schema_tags import schema_to_json
-from tests import EventFactory, PostFactory, PublicationFactory, VideoFactory
+from tests import CommentFactory, ContentFactory, EventFactory, PostFactory, PublicationFactory, VideoFactory
 
 
 @pytest.mark.django_db
 class TestPostViews:
     """Tests for public blog routes."""
 
-    def test_post_list_shows_only_published_posts(self, client):
-        published = PostFactory.create(title="Published Post", is_published=True, published_at=timezone.now())
+    def test_post_list_shows_only_published_posts_newest_first(self, client):
+        now = timezone.now()
+        newer = PostFactory.create(title="Newest Post", is_published=True, published_at=now)
+        older = PostFactory.create(title="Older Post", is_published=True, published_at=now - timedelta(days=1))
         PostFactory.create(title="Draft Post", is_published=False)
 
         response = client.get(reverse("post_list"))
 
+        body = response.content.decode()
         assert response.status_code == 200
-        assert published.title.encode() in response.content
-        assert b"Draft Post" not in response.content
+        assert body.index(newer.title) < body.index(older.title)
+        assert "Draft Post" not in body
+
+    def test_post_list_shows_empty_message(self, client):
+        response = client.get(reverse("post_list"))
+
+        assert b"No posts published yet." in response.content
+
+    def test_post_detail_uses_pk_regardless_of_slug(self, client):
+        post = PostFactory.create(is_published=True, published_at=timezone.now())
+
+        response = client.get(reverse("post_detail", kwargs={"pk": post.pk, "slug": "not-the-real-slug"}))
+
+        assert response.status_code == 200
+        assert post.title.encode() in response.content
 
     def test_post_detail_404_for_unpublished_post(self, client):
         post = PostFactory.create(is_published=False)
@@ -116,6 +133,43 @@ class TestPublicationViews:
         assert external_publication.title.encode() in response.content
         assert list(response.context["own_publications"]) == [own_publication]
         assert list(response.context["external_publications"]) == [external_publication]
+
+    def test_publication_list_orders_by_year_then_title(self, client):
+        zeta = PublicationFactory.create(title="Zeta", year=2023, is_own=True)
+        alpha = PublicationFactory.create(title="Alpha", year=2024, is_own=True)
+        beta = PublicationFactory.create(title="Beta", year=2024, is_own=False)
+
+        response = client.get(reverse("publication_list"))
+
+        assert list(response.context["own_publications"]) == [alpha, zeta]
+        assert list(response.context["external_publications"]) == [beta]
+
+    def test_publication_list_links_doi_before_full_text(self, client):
+        PublicationFactory.create(title="DOI Paper", doi="10.1000/example", url="https://example.com/doi-paper")
+        PublicationFactory.create(title="URL Paper", doi="", url="https://example.com/url-paper")
+        PublicationFactory.create(title="No Link Paper", doi="", url="")
+
+        response = client.get(reverse("publication_list"))
+
+        body = response.content.decode()
+        assert 'href="https://doi.org/10.1000/example"' in body
+        assert ">DOI</a>" in body
+        assert 'href="https://example.com/url-paper"' in body
+        assert ">Full text</a>" in body
+        assert 'href="https://example.com/doi-paper"' not in body
+
+    def test_publication_comments_are_not_public(self, client):
+        publication = PublicationFactory.create()
+        CommentFactory.create(content_object=publication, body="Internal review note")
+
+        response = client.get(reverse("publication_list"))
+
+        assert b"Internal review note" not in response.content
+
+    def test_publication_list_shows_empty_message(self, client):
+        response = client.get(reverse("publication_list"))
+
+        assert b"No publications listed yet." in response.content
 
     def test_publication_list_includes_schema_json(self, client):
         PublicationFactory.create(title="Schema Publication", is_own=True)
@@ -213,6 +267,48 @@ class TestPublicSchemas:
 
 
 @pytest.mark.django_db
+class TestSiteContent:
+    """Tests for staff-editable page copy and project identity."""
+
+    def test_homepage_uses_content_title_intro_and_footer_name(self, client):
+        ContentFactory.create(key="reveng_ai.alternateName", value="REAI")
+        ContentFactory.create(key="reveng_ai.name", value="Custom Project Name")
+        ContentFactory.create(key="homepage.intro", value="**Hello** from the homepage intro")
+
+        response = client.get(reverse("homepage"))
+
+        body = response.content.decode()
+        assert "<title>REAI</title>" in body
+        assert "<strong>Hello</strong> from the homepage intro" in body
+        assert "Custom Project Name" in body
+
+    def test_homepage_uses_default_identity_when_content_is_missing(self, client):
+        response = client.get(reverse("homepage"))
+
+        body = response.content.decode()
+        assert "<title>RevEngAI</title>" in body
+        assert "Reverse Engineering in the age of AI" in body
+
+
+@pytest.mark.django_db
+class TestRobotsTxt:
+    """Tests for the crawler rules served at /robots.txt."""
+
+    def test_robots_txt_serves_current_rules(self, client, settings):
+        settings.SITE_URL = "https://revengai.ugent.be"
+
+        response = client.get("/robots.txt")
+
+        body = response.content.decode()
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("text/plain")
+        assert "Disallow: /admin/" in body
+        assert "Disallow: /u/" in body
+        assert "Sitemap: https://revengai.ugent.be/sitemap.xml" in body
+        assert "www.reveng-ai.be" not in body
+
+
+@pytest.mark.django_db
 class TestSitemapBehavior:
     """Tests for sitemap helper classes and rendered endpoints."""
 
@@ -231,14 +327,17 @@ class TestSitemapBehavior:
         assert sitemap.lastmod(event) == event.updated_at
 
     def test_sitemap_endpoints_render(self, client, seeded_site):
-        EventFactory.create()
+        event = EventFactory.create()
 
         index_response = client.get(reverse("django.contrib.sitemaps.views.index"))
         section_response = client.get("/sitemap-pages.xml")
+        events_response = client.get("/sitemap-events.xml")
 
         assert index_response.status_code == 200
         assert section_response.status_code == 200
+        assert events_response.status_code == 200
         assert b"sitemap-pages.xml" in index_response.content
+        assert event.get_absolute_url().encode() in events_response.content
         site_url = settings.SITE_URL.strip()
         domain = urlparse(site_url if "://" in site_url else f"//{site_url.removeprefix('//')}").netloc
         assert any(

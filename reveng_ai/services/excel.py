@@ -34,15 +34,16 @@ HEADER_FILL = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="s
 HEADER_ALIGNMENT = Alignment(horizontal="left", vertical="center")
 
 INVALID_SHEET_TITLE_CHARS = str.maketrans({c: None for c in r"[]:*?/\\"})
+SHEET_NAME_MAX_LENGTH = 31
 
 
-def _sanitize_sheet_name(name: str) -> str:
+def sanitize_sheet_name(name: str) -> str:
     """Remove characters that Excel forbids in sheet tab names.
 
     :param name: Raw sheet name.
     :returns: Sanitized name, truncated to 31 characters.
     """
-    return name.translate(INVALID_SHEET_TITLE_CHARS)[:31]
+    return name.translate(INVALID_SHEET_TITLE_CHARS)[:SHEET_NAME_MAX_LENGTH]
 
 
 def _apply_header_style(ws: Worksheet, col_count: int) -> None:
@@ -79,7 +80,7 @@ def build_workbook(sheets: list[ExcelSheet]) -> Workbook:
 
     for idx, sheet in enumerate(sheets):
         ws = wb.active if idx == 0 else wb.create_sheet()
-        ws.title = _sanitize_sheet_name(sheet.name)
+        ws.title = sanitize_sheet_name(sheet.name)
 
         ws.append(sheet.headers)
         for row in sheet.rows:
